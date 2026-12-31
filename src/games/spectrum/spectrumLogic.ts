@@ -121,7 +121,9 @@ export function generateRandomTarget(): number {
 }
 
 export function initSpectrumGameState(players: Player[]): SpectrumGameState {
-  const activePlayers = players.filter((p) => p.role === 'player' && p.connected);
+  const activePlayers = players.filter(
+    (p) => p.role !== 'spectator_tv' && (p.role === 'player' || p.isBot) && (p.connected || p.isBot)
+  );
   const clueGiverId = activePlayers.length > 0 ? activePlayers[0].id : '';
 
   const initialScores: Record<string, number> = {};
