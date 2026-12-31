@@ -16,6 +16,7 @@ export const BRAND = {
  * PeerJS room discovery or wipes localStorage preferences.
  */
 export const APP_PROTOCOL = {
+  version: '0.1.0',
   peerRoomPrefix: 'party-games-',
   storageKeys: {
     geminiApiKey: 'bw_gemini_api_key',

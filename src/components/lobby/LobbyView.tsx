@@ -238,7 +238,13 @@ export const LobbyView: React.FC = () => {
   // ==================== NOT IN ROOM: JOIN / HOST CARD ====================
   if (status !== 'connected' && !roomCode) {
     return (
-      <div className="min-h-screen tex-hub flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen tex-hub flex flex-col items-center justify-center p-4 relative">
+        <span
+          className="fixed top-3 right-4 font-mono text-[10px] font-semibold tracking-widest text-[#e6dcf0]/45 select-none pointer-events-none"
+          aria-label="App version"
+        >
+          v{APP_PROTOCOL.version}
+        </span>
         <div className="w-full max-w-md relative">
           {/* Index tab above card */}
           <div className="inline-flex items-center gap-2 bg-[#e3d8c1] text-[#1f2022] border-2 border-[#1f2022] border-b-0 rounded-t-md px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-widest ml-4 relative z-10 -mb-[2px]">

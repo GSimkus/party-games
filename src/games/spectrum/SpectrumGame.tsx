@@ -24,6 +24,7 @@ export const SpectrumGame: React.FC = () => {
     localPlayer,
     players,
     isHost,
+    canControlLobby,
     roomSettings,
     dispatchSpectrumAction
   } = useNetwork();
@@ -31,6 +32,7 @@ export const SpectrumGame: React.FC = () => {
   const [localGuess, setLocalGuess] = useState<number>(50);
   const [clueInput, setClueInput] = useState<string>('');
   const [clueReasoningInput, setClueReasoningInput] = useState<string>('');
+  const [revealCountdown, setRevealCountdown] = useState<number>(30);
 
   if (!spectrumState) {
     return (
@@ -86,6 +88,19 @@ export const SpectrumGame: React.FC = () => {
       setClueReasoningInput('');
     }
   }, [phase]);
+
+  // Display countdown during REVEAL (host runs the actual 30s auto-advance timer)
+  useEffect(() => {
+    if (phase !== 'REVEAL') {
+      setRevealCountdown(30);
+      return;
+    }
+    setRevealCountdown(30);
+    const id = setInterval(() => {
+      setRevealCountdown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase, roundNumber]);
 
   const handleClueSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -598,16 +613,22 @@ export const SpectrumGame: React.FC = () => {
               </div>
             </div>
 
-            {isHost && (
-              <button
-                type="button"
-                onClick={() => dispatchSpectrumAction({ type: 'NEXT_ROUND' })}
-                className="btn-stamp w-full mt-4 py-3 bg-[#d9a441] text-[#1f2022] text-xl flex items-center justify-center gap-2"
-              >
-                <span>Next Round</span>
-                <ArrowRight className="w-5 h-5" />
-              </button>
-            )}
+            <div className="mt-4 flex flex-col gap-2">
+              {canControlLobby ? (
+                <button
+                  type="button"
+                  onClick={() => dispatchSpectrumAction({ type: 'NEXT_ROUND' })}
+                  className="btn-stamp w-full py-3 bg-[#d9a441] text-[#1f2022] text-xl flex items-center justify-center gap-2"
+                >
+                  <span>Next Round ({revealCountdown}s)</span>
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              ) : (
+                <div className="text-center font-mono text-[11px] text-[#5b564b] py-1.5">
+                  Next round starting in <strong>{revealCountdown}s</strong>...
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

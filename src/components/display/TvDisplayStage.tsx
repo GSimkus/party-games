@@ -38,6 +38,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     removeBot,
     updateSettings,
     startActiveGame,
+    dispatchSpectrumAction,
     disconnect
   } = useNetwork();
 
@@ -434,37 +435,48 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                 />
 
                 {spectrumState.phase === 'REVEAL' && spectrumState.roundHistory[0] && (
-                  <div className="card-rail px-8 py-3 flex flex-wrap items-center justify-center gap-8 animate-fade-in">
-                    <div className="text-center">
-                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Target</span>
-                      <span className="font-mono text-2xl font-bold text-[#c83e2b]">
-                        {spectrumState.secretTarget}
-                      </span>
+                  <div className="flex flex-col items-center gap-3 animate-fade-in">
+                    <div className="card-rail px-8 py-3 flex flex-wrap items-center justify-center gap-8">
+                      <div className="text-center">
+                        <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Target</span>
+                        <span className="font-mono text-2xl font-bold text-[#c83e2b]">
+                          {spectrumState.secretTarget}
+                        </span>
+                      </div>
+                      <div className="text-center">
+                        <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Group Avg</span>
+                        <span className="font-mono text-2xl font-bold text-[#2b5b6c]">
+                          {spectrumState.roundHistory[0].meanGuess}
+                        </span>
+                      </div>
+                      <div className="text-center">
+                        <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Spread</span>
+                        <span className="font-mono text-2xl font-bold text-[#b8811d]">
+                          ±{spectrumState.roundHistory[0].stdDev}
+                        </span>
+                      </div>
+                      <div className="text-center">
+                        <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Consensus</span>
+                        <span
+                          className={`font-mono text-2xl font-bold ${
+                            spectrumState.roundHistory[0].consensusBonus > 0
+                              ? 'text-[#2b6c5a]'
+                              : 'text-[#8c8473]'
+                          }`}
+                        >
+                          +{spectrumState.roundHistory[0].consensusBonus}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-center">
-                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Group Avg</span>
-                      <span className="font-mono text-2xl font-bold text-[#2b5b6c]">
-                        {spectrumState.roundHistory[0].meanGuess}
-                      </span>
-                    </div>
-                    <div className="text-center">
-                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Spread</span>
-                      <span className="font-mono text-2xl font-bold text-[#b8811d]">
-                        ±{spectrumState.roundHistory[0].stdDev}
-                      </span>
-                    </div>
-                    <div className="text-center">
-                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Consensus</span>
-                      <span
-                        className={`font-mono text-2xl font-bold ${
-                          spectrumState.roundHistory[0].consensusBonus > 0
-                            ? 'text-[#2b6c5a]'
-                            : 'text-[#8c8473]'
-                        }`}
+                    {isHost && (
+                      <button
+                        type="button"
+                        onClick={() => dispatchSpectrumAction({ type: 'NEXT_ROUND' })}
+                        className="btn-stamp bg-[#d9a441] text-[#1f2022] px-6 py-2 text-base"
                       >
-                        +{spectrumState.roundHistory[0].consensusBonus}
-                      </span>
-                    </div>
+                        Next Round
+                      </button>
+                    )}
                   </div>
                 )}
               </>

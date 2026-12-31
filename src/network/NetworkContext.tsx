@@ -244,15 +244,19 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, []);
 
-  // Bot Turn Coordinator on Host
+  // Bot Turn Coordinator & 30s REVEAL auto-advance on Host
   useEffect(() => {
     if (!isHost || !spectrumState) return;
+    const currentRound = spectrumState.roundNumber;
 
     // 1. Bot as Clue-Giver
     if (spectrumState.phase === 'WAITING_FOR_CLUE' && spectrumState.currentCard) {
       const activeGiver = players.find(p => p.id === spectrumState.currentClueGiverId);
       if (activeGiver?.isBot) {
         const timer = setTimeout(async () => {
+          const pre = hostStateRef.current.spectrum;
+          if (!pre || pre.phase !== 'WAITING_FOR_CLUE' || pre.roundNumber !== currentRound) return;
+
           const botModel =
             activeGiver.botCreativeModel ||
             hostStateRef.current.creativeModel ||
@@ -262,13 +266,17 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const thinking = activeGiver.botThinkingLevel || hostStateRef.current.thinkingLevel;
           const clueResult = await botService.generateSpectrumClue(
             activeGiver.botType || 'chaos',
-            { left: spectrumState.currentCard!.left, right: spectrumState.currentCard!.right },
-            spectrumState.secretTarget,
+            { left: pre.currentCard!.left, right: pre.currentCard!.right },
+            pre.secretTarget,
             hostStateRef.current.apiKey,
             botModel,
             activeGiver.systemPrompt,
             thinking
           );
+
+          const post = hostStateRef.current.spectrum;
+          if (!post || post.phase !== 'WAITING_FOR_CLUE' || post.roundNumber !== currentRound) return;
+
           dispatchSpectrumAction({
             type: 'SUBMIT_CLUE',
             clue: clueResult.clue,
@@ -280,25 +288,46 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    // 2. Bots as Guessers
+    // 2. Bots as Guessers (properly cancel all timers on cleanup + guard against stale rounds)
     if (spectrumState.phase === 'GUESSING' && spectrumState.currentCard && spectrumState.clue) {
       const botGuessers = players.filter(
         p => p.isBot && p.id !== spectrumState.currentClueGiverId && !spectrumState.guesses[p.id]?.lockedIn
       );
 
+      const timers: ReturnType<typeof setTimeout>[] = [];
       botGuessers.forEach((bot, index) => {
         const timer = setTimeout(async () => {
+          const pre = hostStateRef.current.spectrum;
+          if (
+            !pre ||
+            pre.phase !== 'GUESSING' ||
+            pre.roundNumber !== currentRound ||
+            pre.guesses[bot.id]?.lockedIn
+          ) {
+            return;
+          }
+
           const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
           const thinking = bot.botThinkingLevel || hostStateRef.current.thinkingLevel;
           const guessResult = await botService.generateSpectrumGuess(
             bot.botType || 'chaos',
-            { left: spectrumState.currentCard!.left, right: spectrumState.currentCard!.right },
-            spectrumState.clue,
+            { left: pre.currentCard!.left, right: pre.currentCard!.right },
+            pre.clue,
             hostStateRef.current.apiKey,
             botModel,
             bot.systemPrompt,
             thinking
           );
+
+          const post = hostStateRef.current.spectrum;
+          if (
+            !post ||
+            post.phase !== 'GUESSING' ||
+            post.roundNumber !== currentRound ||
+            post.guesses[bot.id]?.lockedIn
+          ) {
+            return;
+          }
 
           dispatchSpectrumAction({
             type: 'LOCK_IN_GUESS',
@@ -308,10 +337,23 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           });
         }, 1500 + index * 600);
 
-        return () => clearTimeout(timer);
+        timers.push(timer);
       });
+
+      return () => timers.forEach(clearTimeout);
     }
-  }, [isHost, spectrumState?.phase, spectrumState?.currentClueGiverId, spectrumState?.clue]);
+
+    // 3. Auto-advance REVEAL after 30s so Spectrum never hangs (e.g. TV-hosted or all-bot matches)
+    if (spectrumState.phase === 'REVEAL') {
+      const timer = setTimeout(() => {
+        const cur = hostStateRef.current.spectrum;
+        if (cur && cur.phase === 'REVEAL' && cur.roundNumber === currentRound) {
+          dispatchSpectrumAction({ type: 'NEXT_ROUND' });
+        }
+      }, 30000);
+      return () => clearTimeout(timer);
+    }
+  }, [isHost, spectrumState?.phase, spectrumState?.roundNumber, spectrumState?.currentClueGiverId, spectrumState?.clue]);
 
   // Cipher Bot Coordinator on Host
   useEffect(() => {
