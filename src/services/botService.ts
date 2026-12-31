@@ -1,0 +1,573 @@
+import { BotType } from '../types/network';
+import { TeamKeywords } from '../types/cipher';
+
+const CHAOS_EXCUSES = [
+  'I threw a virtual dart at the screen.',
+  'I closed my eyes, spun around three times, and clicked.',
+  'Pure vibes.',
+  'My thermal sensors tingling told me this was the spot.',
+  'I consulted the ancient tea leaves of my circuit board.',
+  'Calculated via quantum coin flip.',
+  'Honestly, it just felt right.',
+  'I channeled my inner Rando Cardrissian.',
+  '42 was taken, so I picked this.',
+  'I asked a magic 8-ball and it said "Outlook hazy".',
+  'A butterfly flapped its wings in Brazil and nudged my cursor.',
+  'I trusted my silicon gut instinct.',
+  'My neural net hallucinated this exact coordinate.',
+  'It came to me in a reboot dream.',
+  'Statistically, any point has a non-zero probability of greatness.',
+  'I let gravity decide.',
+  'No thoughts, head empty, dial turned.'
+];
+
+const CHAOS_CLUES = [
+  'Potato', 'Toaster', 'Chaos', 'Pineapple', 'Unicorn', 'Spatula', 'Disco', 'Bubblewrap',
+  'Lasagna', 'Penguin', 'Waffle', 'Kazoo', 'Slinky', 'Marshmallow', 'Boba', 'Llama'
+];
+
+const CHAOS_CLUE_EXCUSES = [
+  'I closed my eyes and pointed blindly at a dictionary.',
+  'The spirits whispered this word into my cooling fan.',
+  'Maximum entropy clue generation activated.',
+  'It popped into my RAM during a reboot cycle.',
+  'It sounded deeply philosophical at the time.',
+  'Calculated via quantum dice roll.',
+  'I flipped a virtual pancake and read the burn marks.',
+  'Honestly, it just felt right.'
+];
+
+export interface BotGuessResult {
+  guess: number;
+  reasoning: string;
+}
+
+export interface BotClueResult {
+  clue: string;
+  reasoning?: string;
+}
+
+export interface GeminiModelInfo {
+  id: string;
+  displayName: string;
+  description?: string;
+}
+
+export class BotService {
+  // Query available models from the Gemini API
+  public async fetchAvailableGeminiModels(apiKey: string): Promise<GeminiModelInfo[]> {
+    if (!apiKey?.trim()) return [];
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey.trim())}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`Models API error (${response.status}): ${errText.slice(0, 100)}`);
+      }
+
+      const data = await response.json();
+      const rawModels: any[] = data.models || [];
+
+      // Filter for models supporting generateContent, excluding embeddings/images
+      const usable = rawModels.filter((m) => {
+        const methods: string[] = m.supportedGenerationMethods || [];
+        const name: string = m.name || '';
+        return (
+          methods.includes('generateContent') &&
+          !name.includes('embedding') &&
+          !name.includes('aqa') &&
+          !name.includes('imagen')
+        );
+      });
+
+      return usable.map((m) => {
+        const cleanId = m.name.replace(/^models\//, '');
+        return {
+          id: cleanId,
+          displayName: m.displayName || cleanId,
+          description: m.description
+        };
+      });
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      throw err;
+    }
+  }
+
+  // Safe helper to invoke Gemini REST API with timeout & retry
+  public async callGeminiJson<T>(
+    prompt: string,
+    apiKey: string,
+    model: string = 'gemini-3-flash-preview',
+    systemPrompt?: string
+  ): Promise<T> {
+    const formattedModel = model.startsWith('models/') ? model : `models/${model}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/${formattedModel}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+
+    const body: any = {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        response_mime_type: 'application/json',
+        temperature: 0.7
+      }
+    };
+
+    if (systemPrompt?.trim()) {
+      body.systemInstruction = {
+        parts: [{ text: systemPrompt.trim() }]
+      };
+    }
+
+    let lastError: Error | null = null;
+
+    // Retry up to 2 times with backoff
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 150)}`);
+        }
+
+        const data = await response.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+
+        // Filter out thought parts from thinking models
+        const contentParts = parts.filter((p: any) => !p.thought && typeof p.text === 'string');
+        const rawText =
+          contentParts.length > 0
+            ? contentParts.map((p: any) => p.text).join('\n')
+            : parts[0]?.text || '';
+
+        if (!rawText.trim()) {
+          throw new Error('Empty response from Gemini');
+        }
+
+        // Clean markdown code fences if present
+        let cleanText = rawText.trim();
+        if (cleanText.startsWith('```')) {
+          cleanText = cleanText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        }
+
+        try {
+          return JSON.parse(cleanText) as T;
+        } catch {
+          // Fallback: search for first { and last }
+          const match = cleanText.match(/\{[\s\S]*\}/);
+          if (match) {
+            return JSON.parse(match[0]) as T;
+          }
+          throw new Error(`Invalid JSON returned: ${cleanText.slice(0, 80)}`);
+        }
+      } catch (err: any) {
+        clearTimeout(timeoutId);
+        lastError = err;
+        // Exponential backoff
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      }
+    }
+
+    throw lastError || new Error('Gemini request failed.');
+  }
+
+  // Generate a Guess for Spectrum
+  public async generateSpectrumGuess(
+    botType: BotType,
+    poles: { left: string; right: string },
+    clue: string,
+    apiKey?: string,
+    model?: string,
+    systemPrompt?: string
+  ): Promise<BotGuessResult> {
+    // If Gemini bot and API key is provided
+    if (botType === 'gemini' && apiKey?.trim()) {
+      try {
+        const prompt = `You are playing Spectrum. The clue was "${clue}", give that a rating from 0 to 100, where 0 is ${poles.left} and 100 is ${poles.right}.
+
+Respond with a JSON object in this exact schema:
+{
+  "rating": <number between 0 and 100>,
+  "reasoning": "<a concise 1-sentence explanation of why you gave this rating>"
+}`;
+
+        const result = await this.callGeminiJson<any>(
+          prompt,
+          apiKey,
+          model || 'gemini-3-flash-preview',
+          systemPrompt
+        );
+
+        // Robust parsing: check rating, guess, score, value, number
+        let rawRating =
+          result?.rating ?? result?.guess ?? result?.score ?? result?.value ?? result?.number;
+
+        let parsedNum: number | null = null;
+        if (typeof rawRating === 'number' && !isNaN(rawRating)) {
+          parsedNum = rawRating;
+        } else if (typeof rawRating === 'string') {
+          // Extract numeric digits, e.g. "75%", "75 out of 100", "~75"
+          const match = rawRating.match(/-?\d+(?:\.\d+)?/);
+          if (match) {
+            parsedNum = parseFloat(match[0]);
+          }
+        }
+
+        // Fallback: scan JSON representation for rating or guess keys if parsedNum is still null
+        if (parsedNum === null) {
+          const str = JSON.stringify(result || '');
+          const match = str.match(/"(?:rating|guess|score|value)":\s*"?(-?\d+(?:\.\d+)?)/i);
+          if (match) {
+            parsedNum = parseFloat(match[1]);
+          }
+        }
+
+        // Preserve genuine 0 ratings (do NOT use falsy `parsedNum || 50`)
+        const finalNum = parsedNum !== null && !isNaN(parsedNum) ? parsedNum : 50;
+        const clampedGuess = Math.max(0, Math.min(100, Math.round(finalNum)));
+
+        const reasoning =
+          result?.reasoning && typeof result.reasoning === 'string' && result.reasoning.trim()
+            ? result.reasoning.trim()
+            : `Rated ${clampedGuess} between ${poles.left} and ${poles.right}.`;
+
+        return {
+          guess: clampedGuess,
+          reasoning
+        };
+      } catch {
+        // Fallback gracefully to Chaos Bot if API fails
+        return this.generateChaosGuess();
+      }
+    }
+
+    // Otherwise: Chaos Bot ("Rando")
+    return this.generateChaosGuess();
+  }
+
+  // Chaos Bot Guess generator
+  public generateChaosGuess(): BotGuessResult {
+    // Generate a lively, varied random roll across 5 to 95
+    const min = 5;
+    const max = 95;
+    const guess = Math.floor(Math.random() * (max - min + 1)) + min;
+
+    const excuse = CHAOS_EXCUSES[Math.floor(Math.random() * CHAOS_EXCUSES.length)];
+    return {
+      guess,
+      reasoning: excuse
+    };
+  }
+
+  // Generate Clue for Spectrum
+  public async generateSpectrumClue(
+    botType: BotType,
+    poles: { left: string; right: string },
+    target: number,
+    apiKey?: string,
+    model?: string,
+    systemPrompt?: string
+  ): Promise<BotClueResult> {
+    if (botType === 'gemini' && apiKey?.trim()) {
+      try {
+        const prompt = `You are giving a clue in the game Spectrum. On a scale from ${poles.left} (0) to ${poles.right} (100), you need to name a clue that will make the players guess your secret number: ${target}.
+
+Rules:
+- Do not use either pole word ("${poles.left}" or "${poles.right}"), or any synonyms, in your clue.
+- The clue should be 2 to 5 words.
+- The clue should be a noun, not a description, and should be fairly specific.
+- Example 1: On a scale from "Scary" to "Pleasant", you are encouraged to offer "A Shark", or "A Purring Kitten", whereas a bad clue might be "Something that makes a knocking noise at night", or "Someone who hugs you".
+- Example 2: On a scale from "Snack" to "Meal", you are encouraged to offer something like "A handful of loose pumpkin seeds", or "Roast turkey with mashed potatoes" and discouraged from offering "Something quick", or "Something that fills you up".
+
+Respond with JSON in this schema:
+{
+  "clue": "<noun clue, 2-5 words>",
+  "reasoning": "<a concise 1-sentence explanation of why you chose this clue for target ${target}>"
+}`;
+
+        const result = await this.callGeminiJson<any>(
+          prompt,
+          apiKey,
+          model || 'gemini-3-flash-preview',
+          systemPrompt
+        );
+        if (result?.clue && typeof result.clue === 'string') {
+          return {
+            clue: result.clue.trim(),
+            reasoning: typeof result.reasoning === 'string' ? result.reasoning.trim() : undefined
+          };
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    // Chaos fallback clue
+    const clue = CHAOS_CLUES[Math.floor(Math.random() * CHAOS_CLUES.length)];
+    const excuse = CHAOS_CLUE_EXCUSES[Math.floor(Math.random() * CHAOS_CLUE_EXCUSES.length)];
+    return { clue, reasoning: excuse };
+  }
+
+  // ==========================================
+  // Cipher (Decrypto) Bot Functions
+  // ==========================================
+
+  public async generateCipherClues(
+    botType: BotType,
+    secretCode: [number, number, number],
+    keywords: TeamKeywords,
+    apiKey?: string,
+    model?: string,
+    systemPrompt?: string
+  ): Promise<CipherBotCluesResult> {
+    if (botType === 'gemini' && apiKey?.trim()) {
+      try {
+        const word1 = keywords[secretCode[0]] || `Word #${secretCode[0]}`;
+        const word2 = keywords[secretCode[1]] || `Word #${secretCode[1]}`;
+        const word3 = keywords[secretCode[2]] || `Word #${secretCode[2]}`;
+
+        const prompt = `You are giving clues in the deduction party game Cipher (Decrypto).
+Your team's 4 secret keywords are:
+1: ${keywords[1]}
+2: ${keywords[2]}
+3: ${keywords[3]}
+4: ${keywords[4]}
+
+Your secret 3-digit code is: ${secretCode.join(' - ')}.
+You must give 3 distinct clues in exact code order:
+- Clue 1 corresponds to Keyword #${secretCode[0]} ("${word1}")
+- Clue 2 corresponds to Keyword #${secretCode[1]} ("${word2}")
+- Clue 3 corresponds to Keyword #${secretCode[2]} ("${word3}")
+
+Rules:
+- Each clue must be a 1 to 2 word phrase.
+- Do not use the keyword itself, or direct rhymes/translations.
+- Make the clues creative so your teammates can guess which keyword is which, but subtle enough to confuse the opposing team.
+
+Respond with JSON in this schema:
+{
+  "clues": ["<clue for #${secretCode[0]}>", "<clue for #${secretCode[1]}>", "<clue for #${secretCode[2]}>"],
+  "reasoning": "<1-sentence summary of your clue choices>"
+}`;
+
+        const result = await this.callGeminiJson<any>(
+          prompt,
+          apiKey,
+          model || 'gemini-3-flash-preview',
+          systemPrompt
+        );
+
+        if (Array.isArray(result?.clues) && result.clues.length >= 3) {
+          const c1 = String(result.clues[0]).trim();
+          const c2 = String(result.clues[1]).trim();
+          const c3 = String(result.clues[2]).trim();
+          if (c1 && c2 && c3) {
+            return {
+              clues: [c1, c2, c3],
+              reasoning: typeof result.reasoning === 'string' ? result.reasoning.trim() : undefined
+            };
+          }
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    return {
+      clues: getRandomChaosClues(),
+      reasoning: 'Rando rolled dice and picked words out of a cosmic hat.'
+    };
+  }
+
+  public async generateCipherDecryptGuess(
+    botType: BotType,
+    clues: [string, string, string],
+    keywords: TeamKeywords,
+    apiKey?: string,
+    model?: string,
+    systemPrompt?: string
+  ): Promise<CipherBotGuessResult> {
+    if (botType === 'gemini' && apiKey?.trim()) {
+      try {
+        const prompt = `You are decrypting your teammate's code in Cipher (Decrypto).
+Your team's 4 secret keywords are:
+1: ${keywords[1]}
+2: ${keywords[2]}
+3: ${keywords[3]}
+4: ${keywords[4]}
+
+Your teammate transmitted these 3 clues:
+1. "${clues[0]}"
+2. "${clues[1]}"
+3. "${clues[2]}"
+
+Match each clue to the keyword (1, 2, 3, or 4) it most strongly relates to.
+The 3 digits must be distinct numbers chosen from [1, 2, 3, 4].
+
+Respond with JSON in this schema:
+{
+  "guess": [digit1, digit2, digit3],
+  "reasoning": "<1-sentence explanation of keyword matches>"
+}`;
+
+        const result = await this.callGeminiJson<any>(
+          prompt,
+          apiKey,
+          model || 'gemini-3-flash-preview',
+          systemPrompt
+        );
+
+        const parsedDigits = this.extractThreeDistinctDigits(result?.guess);
+        if (parsedDigits) {
+          return {
+            guess: parsedDigits,
+            reasoning: typeof result.reasoning === 'string' ? result.reasoning.trim() : undefined
+          };
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    return {
+      guess: getRandomDistinctDigits(),
+      reasoning: 'Rando made a wild guess into the ether.'
+    };
+  }
+
+  public async generateCipherInterceptGuess(
+    botType: BotType,
+    clues: [string, string, string],
+    clueHistory: { [slot: number]: string[] },
+    apiKey?: string,
+    model?: string,
+    systemPrompt?: string
+  ): Promise<CipherBotGuessResult> {
+    if (botType === 'gemini' && apiKey?.trim()) {
+      try {
+        const historySummary = [1, 2, 3, 4]
+          .map(slot => `Slot ${slot}: ${clueHistory[slot]?.length ? clueHistory[slot].join(', ') : '(no clues yet)'}`)
+          .join('\n');
+
+        const prompt = `You are attempting to intercept the opponent's secret code in Cipher (Decrypto).
+You do not know their secret keywords, but you know their past clues:
+${historySummary}
+
+Their 3 clues for this round are:
+1. "${clues[0]}"
+2. "${clues[1]}"
+3. "${clues[2]}"
+
+Deduce which slot (1, 2, 3, or 4) each clue belongs to. Connect common themes or past associations. If a slot has no history, make an educated guess.
+The 3 digits must be distinct numbers chosen from [1, 2, 3, 4].
+
+Respond with JSON in this schema:
+{
+  "guess": [digit1, digit2, digit3],
+  "reasoning": "<1-sentence explanation of deduction>"
+}`;
+
+        const result = await this.callGeminiJson<any>(
+          prompt,
+          apiKey,
+          model || 'gemini-3-flash-preview',
+          systemPrompt
+        );
+
+        const parsedDigits = this.extractThreeDistinctDigits(result?.guess);
+        if (parsedDigits) {
+          return {
+            guess: parsedDigits,
+            reasoning: typeof result.reasoning === 'string' ? result.reasoning.trim() : undefined
+          };
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    return {
+      guess: getRandomDistinctDigits(),
+      reasoning: 'Rando intercepted on pure intuition.'
+    };
+  }
+
+  private extractThreeDistinctDigits(raw: any): [number, number, number] | null {
+    let list: number[] = [];
+    if (Array.isArray(raw)) {
+      list = raw.map(v => parseInt(String(v), 10)).filter(n => n >= 1 && n <= 4);
+    } else if (typeof raw === 'string') {
+      const matches = raw.match(/[1-4]/g);
+      if (matches) {
+        list = matches.map(m => parseInt(m, 10));
+      }
+    }
+
+    const unique = Array.from(new Set(list));
+    if (unique.length >= 3) {
+      return [unique[0], unique[1], unique[2]];
+    }
+
+    const missing = [1, 2, 3, 4].filter(d => !unique.includes(d));
+    while (unique.length < 3 && missing.length > 0) {
+      unique.push(missing.shift()!);
+    }
+
+    if (unique.length >= 3) {
+      return [unique[0], unique[1], unique[2]];
+    }
+
+    return null;
+  }
+}
+
+export interface CipherBotCluesResult {
+  clues: [string, string, string];
+  reasoning?: string;
+}
+
+export interface CipherBotGuessResult {
+  guess: [number, number, number];
+  reasoning?: string;
+}
+
+const CHAOS_CIPHER_CLUES = [
+  'Banana', 'Laser', 'Spaceship', 'Mystery', 'Pineapple',
+  'Velociraptor', 'Disco', 'Gravity', 'Waffle', 'Matrix',
+  'Thunder', 'Volcano', 'Submarine', 'Tornado', 'Cactus',
+  'Penguin', 'Ninja', 'Galaxy', 'Trombone', 'Bicycle',
+  'Pyramid', 'Wizard', 'Treasure', 'Meteor', 'Bubble'
+];
+
+function getRandomChaosClues(): [string, string, string] {
+  const shuffled = [...CHAOS_CIPHER_CLUES].sort(() => Math.random() - 0.5);
+  return [shuffled[0], shuffled[1], shuffled[2]];
+}
+
+function getRandomDistinctDigits(): [number, number, number] {
+  const digits = [1, 2, 3, 4].sort(() => Math.random() - 0.5);
+  return [digits[0], digits[1], digits[2]];
+}
+
+export const botService = new BotService();

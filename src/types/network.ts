@@ -1,0 +1,52 @@
+export type GameId = 'spectrum' | 'cipher';
+
+export type PlayerRole = 'player' | 'spectator_tv';
+
+export type TeamId = 'white' | 'black';
+
+export type BotType = 'gemini' | 'chaos';
+
+export interface Player {
+  id: string; // Peer ID
+  name: string;
+  avatar: string; // Emoji
+  color: string; // Hex or tailwind color
+  role: PlayerRole;
+  team?: TeamId;
+  isHost: boolean;
+  connected: boolean;
+  ping?: number;
+  isBot?: boolean;
+  botType?: BotType;
+  botModel?: string;
+  systemPrompt?: string;
+}
+
+export type PlayerProfile = Omit<Player, 'id' | 'connected' | 'isHost'>;
+
+export type RoomStatus = 'lobby' | 'playing' | 'paused';
+
+export interface RoomSettings {
+  gameId: GameId;
+  blindGuessing: boolean; // Spectrum: whether players only see their own needle until reveal
+  roundTimerSeconds: number; // 0 = disabled
+  pointsToWin: number;
+}
+
+export interface NetworkEnvelope<T = unknown> {
+  type: string;
+  senderId: string;
+  timestamp: number;
+  payload: T;
+}
+
+// Peer-to-peer message protocol definitions
+export type PeerMessage =
+  | { type: 'JOIN_REQUEST'; player: Player }
+  | { type: 'JOIN_ACCEPTED'; roomState: any; assignedId: string }
+  | { type: 'ROOM_UPDATE'; roomState: any }
+  | { type: 'PLAYER_DISCONNECTED'; playerId: string }
+  | { type: 'HEARTBEAT'; timestamp: number }
+  | { type: 'HEARTBEAT_ACK'; timestamp: number }
+  | { type: 'GAME_ACTION'; action: any }
+  | { type: 'KICK'; reason: string };
