@@ -791,7 +791,58 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         processCipherActionOnHost(payload as CipherAction);
       } else if (type === 'SKETCH_ACTION') {
         processSketchActionOnHost(payload as SketchAction);
+      } else if (type === 'UPDATE_SETTINGS') {
+        const hostIsTv = hostStateRef.current.players.some((p) => p.isHost && p.role === 'spectator_tv');
+        const firstController = hostStateRef.current.players.find(
+          (p) => !p.isBot && p.role === 'player' && p.connected
+        );
+        if (hostIsTv && firstController && envelope.senderId === firstController.id) {
+          const updated = { ...hostStateRef.current.settings, ...(payload as Partial<RoomSettings>) };
+          setRoomSettings(updated);
+          hostBroadcastRoomUpdate(
+            hostStateRef.current.players,
+            updated,
+            hostStateRef.current.spectrum,
+            hostStateRef.current.cipher,
+            hostStateRef.current.sketch
+          );
+        }
+      } else if (type === 'START_GAME') {
+        const hostIsTv = hostStateRef.current.players.some((p) => p.isHost && p.role === 'spectator_tv');
+        const firstController = hostStateRef.current.players.find(
+          (p) => !p.isBot && p.role === 'player' && p.connected
+        );
+        if (hostIsTv && firstController && envelope.senderId === firstController.id) {
+          startActiveGameOnHost();
+        }
       }
+    }
+  };
+
+  const startActiveGameOnHost = () => {
+    const currentPlayers = hostStateRef.current.players;
+    const currentSettings = hostStateRef.current.settings;
+    if (currentSettings.gameId === 'spectrum') {
+      const initial = initSpectrumGameState(currentPlayers);
+      setSpectrumState(initial);
+      setCipherState(null);
+      setSketchState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, initial, null, null);
+    } else if (currentSettings.gameId === 'cipher') {
+      const initial = initCipherGameState(currentPlayers);
+      setCipherState(initial);
+      setSpectrumState(null);
+      setSketchState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, initial, null);
+    } else if (currentSettings.gameId === 'sketch') {
+      const initial = initSketchGameState(
+        currentPlayers,
+        currentSettings.sketchMode || 'scribblish_finale'
+      );
+      setSketchState(initial);
+      setSpectrumState(null);
+      setCipherState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, initial);
     }
   };
 
@@ -1155,6 +1206,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       team,
       isHost: false,
       connected: true,
+      ready: true,
       isBot: true,
       botType: type,
       botModel: type === 'gemini' ? botModel : type === 'local' ? 'bge-small' : undefined,
@@ -1252,6 +1304,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setRoomSettings(updated);
     if (isHost) {
       hostBroadcastRoomUpdate(players, updated, spectrumState, cipherState, sketchState);
+    } else {
+      peerService.sendToHost({
+        type: 'UPDATE_SETTINGS',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: newSettings
+      });
     }
   };
 
@@ -1274,28 +1333,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const startActiveGame = () => {
-    if (!isHost) return;
-    if (roomSettings.gameId === 'spectrum') {
-      const initial = initSpectrumGameState(players);
-      setSpectrumState(initial);
-      setCipherState(null);
-      setSketchState(null);
-      hostBroadcastRoomUpdate(players, roomSettings, initial, null, null);
-    } else if (roomSettings.gameId === 'cipher') {
-      const initial = initCipherGameState(players);
-      setCipherState(initial);
-      setSpectrumState(null);
-      setSketchState(null);
-      hostBroadcastRoomUpdate(players, roomSettings, null, initial, null);
-    } else if (roomSettings.gameId === 'sketch') {
-      const initial = initSketchGameState(
-        players,
-        roomSettings.sketchMode || 'scribblish_finale'
-      );
-      setSketchState(initial);
-      setSpectrumState(null);
-      setCipherState(null);
-      hostBroadcastRoomUpdate(players, roomSettings, null, null, initial);
+    if (isHost) {
+      startActiveGameOnHost();
+    } else {
+      peerService.sendToHost({
+        type: 'START_GAME',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: {}
+      });
     }
   };
 

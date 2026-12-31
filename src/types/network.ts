@@ -18,6 +18,7 @@ export interface Player {
   team?: TeamId;
   isHost: boolean;
   connected: boolean;
+  ready?: boolean;
   ping?: number;
   isBot?: boolean;
   botType?: BotType;

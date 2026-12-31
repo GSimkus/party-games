@@ -32,7 +32,11 @@ import { localBotService, LocalBotState } from '../../services/localBotService';
 import { APP_PROTOCOL, BRAND } from '../../config/brand';
 
 const AVATARS = ['🧠', '🦊', '🐯', '🐙', '🚀', '💎', '🍕', '🍄', '🦄', '⚡', '🦉', '🎨'];
-const COLORS = ['#3f7e7d', '#2b5b6c', '#d9a441', '#c96a42', '#c83e2b', '#7ea172', '#5c3d28'];
+const COLORS = [
+  '#3f7e7d', '#2b5b6c', '#5aa6c8', '#6c4d82',
+  '#b55d9a', '#e07a9a', '#c83e2b', '#c96a42',
+  '#d9a441', '#f2d64b', '#7ea172', '#5c3d28'
+];
 
 const SpectrumBoxArt: React.FC = () => (
   <svg className="w-full h-36 md:h-44" viewBox="0 0 360 185" aria-hidden="true">
@@ -132,7 +136,7 @@ export const LobbyView: React.FC = () => {
   const [name, setName] = useState<string>(() => localStorage.getItem(APP_PROTOCOL.storageKeys.playerName) || '');
   const [avatar, setAvatar] = useState<string>(() => localStorage.getItem(APP_PROTOCOL.storageKeys.playerAvatar) || '🧠');
   const [color, setColor] = useState<string>(() => localStorage.getItem(APP_PROTOCOL.storageKeys.playerColor) || '#3f7e7d');
-  const [role, setRole] = useState<PlayerRole>('player');
+  const [role] = useState<PlayerRole>('player');
   const [team] = useState<TeamId>('white');
   const [inputRoomCode, setInputRoomCode] = useState<string>('');
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
@@ -173,18 +177,18 @@ export const LobbyView: React.FC = () => {
     }
   }, [roomCode]);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateWithRole = async (targetRole: PlayerRole) => {
     const finalName =
-      role === 'spectator_tv' ? 'Living Room TV' : name.trim() || 'Host';
+      targetRole === 'spectator_tv' ? 'Living Room TV' : name.trim() || 'Host';
     const code = inputRoomCode.trim() || generateRoomCode();
 
     await createRoom(code, {
       name: finalName,
-      avatar: role === 'spectator_tv' ? '📺' : avatar,
+      avatar: targetRole === 'spectator_tv' ? '📺' : avatar,
       color,
-      role,
-      team
+      role: targetRole,
+      team,
+      ready: targetRole === 'spectator_tv' ? true : false
     });
   };
 
@@ -199,7 +203,8 @@ export const LobbyView: React.FC = () => {
       avatar: role === 'spectator_tv' ? '📺' : avatar,
       color,
       role,
-      team
+      team,
+      ready: false
     });
   };
 
@@ -255,133 +260,61 @@ export const LobbyView: React.FC = () => {
               </div>
             )}
 
-            {/* Player Profile Setup */}
-            <div className="flex flex-col gap-4 mb-6">
+            {/* Clean 3-Action Entry: Join, Host (Player), Host (TV Display) */}
+            <form onSubmit={handleJoin} className="flex flex-col gap-3">
               <div>
                 <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b] mb-1.5">
-                  Your Nickname
+                  Join Existing Table
                 </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Alex, Sam, Maya..."
-                  maxLength={15}
-                  className="input-print w-full px-3.5 py-2.5 text-base font-semibold"
-                />
-              </div>
-
-              {/* Avatar & Token Color */}
-              <div>
-                <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b] mb-1.5">
-                  Player Token &amp; Color
-                </label>
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                  {AVATARS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setAvatar(emoji)}
-                      className={`w-9 h-9 rounded-md flex items-center justify-center text-lg border-2 transition ${
-                        avatar === emoji
-                          ? 'bg-[#d9a441] border-[#1f2022] shadow-[2px_2px_0_#1f2022] -translate-y-0.5'
-                          : 'bg-[#ede5d4] border-[#c4b9a3] hover:border-[#1f2022]'
-                      }`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex gap-2.5">
-                  {COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setColor(c)}
-                      style={{ backgroundColor: c }}
-                      className={`w-7 h-7 rounded-full border-2 border-[#1f2022] transition ${
-                        color === c
-                          ? 'scale-115 shadow-[2px_2px_0_#1f2022] ring-2 ring-[#faf6ec] ring-offset-1 ring-offset-[#1f2022]'
-                          : 'opacity-80 hover:opacity-100'
-                      }`}
-                      aria-label={`Select color ${c}`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Device Mode */}
-              <div className="pt-3 border-t border-dashed border-[#c9bfa9]">
-                <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b] mb-2">
-                  Device Mode
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={inputRoomCode}
+                    onChange={(e) => setInputRoomCode(e.target.value.toUpperCase())}
+                    placeholder="ROOM CODE"
+                    maxLength={10}
+                    className="input-print flex-1 px-3 py-3 text-center font-mono font-bold text-base tracking-widest uppercase"
+                  />
                   <button
-                    type="button"
-                    onClick={() => setRole('player')}
-                    className={`p-2.5 rounded-md border-2 font-mono text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                      role === 'player'
-                        ? 'bg-[#1f2022] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#c58b2a]'
-                        : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
-                    }`}
+                    type="submit"
+                    disabled={!inputRoomCode.trim()}
+                    className="btn-stamp bg-[#2b5b6c] text-[#faf6ec] px-6 py-3 text-base"
                   >
-                    <Smartphone className="w-4 h-4" strokeWidth={2.2} />
-                    <span>Controller</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRole('spectator_tv')}
-                    className={`p-2.5 rounded-md border-2 font-mono text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                      role === 'spectator_tv'
-                        ? 'bg-[#1f2022] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#c58b2a]'
-                        : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
-                    }`}
-                  >
-                    <Tv className="w-4 h-4" strokeWidth={2.2} />
-                    <span>TV Display</span>
+                    Join
                   </button>
                 </div>
               </div>
-            </div>
 
-            {/* Join or Host Controls */}
-            <div className="flex flex-col gap-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={inputRoomCode}
-                  onChange={(e) => setInputRoomCode(e.target.value.toUpperCase())}
-                  placeholder="ROOM CODE"
-                  maxLength={10}
-                  className="input-print flex-1 px-3 py-2.5 text-center font-mono font-bold text-sm tracking-widest uppercase"
-                />
-                <button
-                  type="button"
-                  onClick={handleJoin}
-                  disabled={!inputRoomCode.trim()}
-                  className="btn-stamp bg-[#2b5b6c] text-[#faf6ec] px-5 py-2.5 text-base"
-                >
-                  Join
-                </button>
-              </div>
-
-              <div className="relative flex py-1 items-center">
+              <div className="relative flex py-2 items-center">
                 <div className="flex-grow border-t border-dashed border-[#b8ae99]"></div>
                 <span className="flex-shrink mx-3 font-mono text-[10px] text-[#6d6759] uppercase font-bold tracking-wider">
-                  Or Open a New Table
+                  Or Host a New Table
                 </span>
                 <div className="flex-grow border-t border-dashed border-[#b8ae99]"></div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCreate}
-                className="btn-stamp w-full py-3 bg-[#d9a441] text-[#1f2022] text-xl"
-              >
-                Create New Room
-              </button>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleCreateWithRole('player')}
+                  className="btn-stamp py-3.5 px-4 bg-[#d9a441] text-[#1f2022] text-lg flex items-center justify-center gap-2"
+                >
+                  <Smartphone className="w-4 h-4 shrink-0" strokeWidth={2.4} />
+                  <span>Host (Player)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCreateWithRole('spectator_tv')}
+                  className="btn-stamp py-3.5 px-4 bg-[#4e3463] text-[#faf6ec] text-lg flex items-center justify-center gap-2"
+                >
+                  <Tv className="w-4 h-4 shrink-0" strokeWidth={2.4} />
+                  <span>Host (Display)</span>
+                </button>
+              </div>
+              <p className="font-mono text-[10px] text-[#6d6759] text-center mt-1">
+                Customize your name, icon &amp; color once inside the lobby.
+              </p>
+            </form>
           </div>
         </div>
       </div>
@@ -389,7 +322,14 @@ export const LobbyView: React.FC = () => {
   }
 
   // ==================== INSIDE ROOM: DUAL-IDENTITY TABLETOP HUB ====================
-  const playableCount = players.filter(p => p.role === 'player' || p.isBot).length;
+  const playablePlayers = players.filter((p) => p.role === 'player' || p.isBot);
+  const playableCount = playablePlayers.length;
+  const readyCount = playablePlayers.filter((p) => p.isBot || !!p.ready).length;
+  const allReady = playableCount > 0 && readyCount === playableCount;
+  const hostIsTv = players.some((p) => p.isHost && p.role === 'spectator_tv');
+  const firstController = players.find((p) => !p.isBot && p.role === 'player' && p.connected);
+  const canControlLobby = isHost || (hostIsTv && !!localPlayer && localPlayer.id === firstController?.id);
+  const isMyReady = !!localPlayer?.ready;
 
   return (
     <div className="min-h-screen tex-hub flex flex-col justify-between px-4 py-6 md:px-8 md:py-8">
@@ -443,18 +383,101 @@ export const LobbyView: React.FC = () => {
           </button>
         </header>
 
+        {/* In-Lobby Player Customization & Ready Up Bar */}
+        {localPlayer && localPlayer.role === 'player' && (
+          <section className="card-print-lg bg-[#faf6ec] p-4 md:p-5 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5 flex-1 min-w-[200px]">
+                <span
+                  className="w-10 h-10 rounded-full border-2 border-[#1f2022] flex items-center justify-center text-xl shrink-0 shadow-[2px_2px_0_#1f2022]"
+                  style={{ backgroundColor: `${color}45` }}
+                >
+                  {avatar}
+                </span>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    updateLocalPlayer({ name: nextName.trim() || (isHost ? 'Host' : 'Player') });
+                  }}
+                  placeholder="Your nickname..."
+                  maxLength={15}
+                  className="input-print flex-1 max-w-xs px-3 py-2 text-sm font-bold"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => updateLocalPlayer({ ready: !isMyReady })}
+                className={`btn-stamp px-5 py-2 text-base flex items-center gap-1.5 ${
+                  isMyReady
+                    ? 'bg-[#2e6f56] text-[#faf6ec]'
+                    : 'bg-[#d9a441] text-[#1f2022]'
+                }`}
+              >
+                {isMyReady && <Check className="w-4 h-4" strokeWidth={3} />}
+                <span>{isMyReady ? 'Ready!' : 'Ready Up'}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-dashed border-[#c9bfa9]">
+              <div className="flex flex-wrap gap-1.5">
+                {AVATARS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      setAvatar(emoji);
+                      updateLocalPlayer({ avatar: emoji });
+                    }}
+                    className={`w-8 h-8 rounded border-2 flex items-center justify-center text-base transition ${
+                      avatar === emoji
+                        ? 'bg-[#d9a441] border-[#1f2022] shadow-[1.5px_1.5px_0_#1f2022] -translate-y-0.5'
+                        : 'bg-[#ede5d4] border-[#c4b9a3] hover:border-[#1f2022]'
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      setColor(c);
+                      updateLocalPlayer({ color: c });
+                    }}
+                    style={{ backgroundColor: c }}
+                    className={`w-6 h-6 rounded-full border-2 border-[#1f2022] transition ${
+                      color === c
+                        ? 'scale-110 ring-2 ring-[#2d1f3c] ring-offset-1 ring-offset-[#faf6ec]'
+                        : 'opacity-85 hover:opacity-100'
+                    }`}
+                    aria-label={`Select color ${c}`}
+                  />
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Three Physical Game Boxes */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* SPECTRUM BOX */}
           <button
             type="button"
-            disabled={!isHost}
-            onClick={() => isHost && updateSettings({ gameId: 'spectrum' })}
+            disabled={!canControlLobby}
+            onClick={() => canControlLobby && updateSettings({ gameId: 'spectrum' })}
             className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
               roomSettings.gameId === 'spectrum'
                 ? 'bg-[#f6efe1] text-[#1f2022] border-[#d9a441] shadow-[6px_6px_0_#d9a441] -translate-y-0.5'
                 : 'bg-[#f6efe1] text-[#1f2022] border-[#1f2022] shadow-[5px_5px_0_#0f100e] opacity-80 hover:opacity-100 hover:-translate-y-0.5'
-            } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
+            } ${!canControlLobby ? 'cursor-default' : 'cursor-pointer'}`}
           >
             <div className="w-full flex items-center justify-between mb-1">
               <span
@@ -486,13 +509,13 @@ export const LobbyView: React.FC = () => {
           {/* CIPHER BOX */}
           <button
             type="button"
-            disabled={!isHost}
-            onClick={() => isHost && updateSettings({ gameId: 'cipher' })}
+            disabled={!canControlLobby}
+            onClick={() => canControlLobby && updateSettings({ gameId: 'cipher' })}
             className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
               roomSettings.gameId === 'cipher'
                 ? 'bg-[#1a1b19] text-[#f3ede0] border-[#c83e2b] shadow-[6px_6px_0_#c83e2b] -translate-y-0.5'
                 : 'bg-[#1a1b19] text-[#f3ede0] border-[#f3ede0] shadow-[5px_5px_0_#0f100e] opacity-80 hover:opacity-100 hover:-translate-y-0.5'
-            } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
+            } ${!canControlLobby ? 'cursor-default' : 'cursor-pointer'}`}
           >
             <div className="w-full flex items-center justify-between mb-1">
               <span
@@ -524,13 +547,13 @@ export const LobbyView: React.FC = () => {
           {/* SKETCH BOX */}
           <button
             type="button"
-            disabled={!isHost}
-            onClick={() => isHost && updateSettings({ gameId: 'sketch' })}
+            disabled={!canControlLobby}
+            onClick={() => canControlLobby && updateSettings({ gameId: 'sketch' })}
             className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
               roomSettings.gameId === 'sketch'
                 ? 'bg-[#fffdf8] text-[#1f2022] border-[#2b5b6c] shadow-[6px_6px_0_#2b5b6c] -translate-y-0.5'
                 : 'bg-[#fffdf8] text-[#1f2022] border-[#1f2022] shadow-[5px_5px_0_#0f100e] opacity-80 hover:opacity-100 hover:-translate-y-0.5'
-            } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
+            } ${!canControlLobby ? 'cursor-default' : 'cursor-pointer'}`}
           >
             <div className="w-full flex items-center justify-between mb-1">
               <span
@@ -729,6 +752,12 @@ export const LobbyView: React.FC = () => {
                               <Crown className="w-3 h-3" /> Host
                             </span>
                           )}
+                          {p.role !== 'spectator_tv' && (p.isBot || p.ready) && (
+                            <span className="stamp-badge text-[9px] bg-[#2e6f56] text-[#faf6ec] px-1.5 py-0.5 inline-flex items-center gap-0.5">
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                              Ready
+                            </span>
+                          )}
                           {p.role === 'spectator_tv' ? (
                             <span className="inline-flex items-center gap-0.5 text-[#2b5b6c]">
                               <Tv className="w-3 h-3" /> TV Display
@@ -793,20 +822,21 @@ export const LobbyView: React.FC = () => {
 
             {/* Footer Launch Bar */}
             <div className="flex items-center justify-between gap-4 pt-3 border-t border-dashed border-[#c9bfa9] flex-wrap">
-              <div className="font-mono text-[11px] text-[#5b564b]">
-                {!isHost && roomSettings.gameId === 'spectrum' && (
-                  <span>
-                    Blind guessing: <strong>{roomSettings.blindGuessing ? 'ON' : 'OFF'}</strong> &bull;{' '}
-                  </span>
-                )}
-                Selected box: <strong className="uppercase text-[#1f2022]">{roomSettings.gameId}</strong>
+              <div className="font-mono text-[11px] text-[#5b564b] flex items-center gap-2 flex-wrap">
+                <span className="stamp-badge text-[10px] bg-[#ede5d4] border border-[#1f2022] px-2 py-0.5 text-[#1f2022]">
+                  {readyCount}/{playableCount} Ready
+                </span>
+                <span>
+                  Selected: <strong className="uppercase text-[#1f2022]">{roomSettings.gameId === 'sketch' ? 'Pass the Picture' : roomSettings.gameId}</strong>
+                </span>
               </div>
 
-              {isHost ? (
+              {canControlLobby ? (
                 <button
                   type="button"
                   onClick={startActiveGame}
-                  disabled={playableCount < 1}
+                  disabled={!allReady}
+                  title={!allReady ? 'Waiting for all players to Ready Up' : undefined}
                   className="btn-stamp bg-[#d9a441] text-[#1f2022] px-8 py-3 text-xl"
                 >
                   Start{' '}
@@ -818,7 +848,7 @@ export const LobbyView: React.FC = () => {
                 </button>
               ) : (
                 <span className="font-mono text-xs text-[#5b564b] bg-[#ede5d4] border border-dashed border-[#7d7564] px-3 py-2 rounded">
-                  Waiting for host to deal...
+                  {allReady ? 'Waiting for host to launch...' : 'Tap Ready Up to start'}
                 </span>
               )}
             </div>

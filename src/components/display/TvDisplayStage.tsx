@@ -30,7 +30,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     if (roomCode) {
       const joinUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
       QRCode.toDataURL(joinUrl, {
-        width: 180,
+        width: 360,
         margin: 1,
         color: { dark: '#1f2022', light: '#ffffff' }
       })
@@ -39,11 +39,14 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     }
   }, [roomCode]);
 
-  const activePlayers = players.filter(p => p.role === 'player' && p.connected);
-  const isCipher = roomSettings.gameId === 'cipher';
-  const isSketch = roomSettings.gameId === 'sketch';
+  const activePlayers = players.filter((p) => (p.role === 'player' || p.isBot) && (p.connected || p.isBot));
+  const hasActiveGame = !!(spectrumState || cipherState || sketchState);
+  const isCipher = hasActiveGame && roomSettings.gameId === 'cipher';
+  const isSketch = hasActiveGame && roomSettings.gameId === 'sketch';
 
-  const surfaceClass = isCipher
+  const surfaceClass = !hasActiveGame
+    ? 'tex-hub text-[#faf6ec]'
+    : isCipher
     ? cipherTheme === 'dark'
       ? 'tex-dossier-dark cipher-theme cipher-dark'
       : 'tex-paper cipher-theme'
@@ -52,6 +55,102 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     : 'tex-felt text-[#f6efe1]';
 
   const railBg = isCipher ? 'c-card' : 'card-rail';
+
+  // ==================== TV LOBBY STAGE (Huge QR + Honest Waiting Status) ====================
+  if (!hasActiveGame) {
+    const readyCount = activePlayers.filter((p) => p.isBot || !!p.ready).length;
+    const statusLine =
+      activePlayers.length === 0
+        ? 'Scan the QR code with your phone to join the table'
+        : readyCount < activePlayers.length
+        ? `${readyCount} / ${activePlayers.length} players ready — tap Ready Up on your phone`
+        : 'All players ready — waiting for host or first player to launch';
+
+    return (
+      <div className="min-h-screen tex-hub text-[#faf6ec] flex flex-col justify-between p-6 md:p-10 select-none">
+        <header className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="card-print bg-[#faf6ec] px-5 py-2.5 flex items-center gap-3">
+            <h1 className="font-display text-3xl md:text-4xl font-extrabold leading-none tracking-wider text-[#1f2022]">
+              {BRAND.wordmark}
+            </h1>
+            <span className="stamp-badge text-[10px] bg-[#2d1f3c] text-[#faf6ec] px-2 py-0.5">
+              TV LOBBY
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={disconnect}
+            className="btn-stamp bg-[#c83e2b] text-[#faf6ec] px-4 py-2 text-sm inline-flex items-center gap-1.5"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Exit Display</span>
+          </button>
+        </header>
+
+        <main className="flex-1 flex flex-col items-center justify-center my-6 gap-7">
+          <div className="card-print-lg bg-[#faf6ec] p-6 md:p-8 flex flex-col md:flex-row items-center gap-7 md:gap-10 max-w-4xl w-full justify-center">
+            {qrDataUrl && (
+              <img
+                src={qrDataUrl}
+                alt="Scan to join room"
+                className="w-60 h-60 md:w-72 md:h-72 rounded-lg bg-white p-2.5 border-[3px] border-[#1f2022] shadow-[5px_5px_0_#2d1f3c] shrink-0"
+              />
+            )}
+
+            <div className="text-center md:text-left flex flex-col items-center md:items-start gap-2.5">
+              <span className="font-mono text-xs uppercase font-bold tracking-widest text-[#6c4d82]">
+                Join at {window.location.host}
+              </span>
+              <span className="font-mono text-5xl md:text-6xl font-extrabold tracking-widest leading-none text-[#1f2022]">
+                {roomCode}
+              </span>
+              <p className="font-mono text-sm text-[#4e4a41] max-w-sm mt-1">
+                {statusLine}
+              </p>
+              {activePlayers.length > 0 && (
+                <span className="stamp-badge text-xs bg-[#ede5d4] border-2 border-[#1f2022] text-[#1f2022] px-3 py-1 mt-1">
+                  {readyCount}/{activePlayers.length} Ready
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Live Player Roster */}
+          <div className="flex flex-wrap justify-center gap-3 max-w-4xl">
+            {activePlayers.map((p) => {
+              const ready = p.isBot || !!p.ready;
+              return (
+                <div
+                  key={p.id}
+                  className={`flex items-center gap-2.5 px-4 py-2 rounded-full border-2 border-[#1f2022] shadow-[3px_3px_0_#140d1b] font-mono text-sm font-bold ${
+                    ready ? 'bg-[#e8f2ee] text-[#1f4d43]' : 'bg-[#faf6ec] text-[#1f2022]'
+                  }`}
+                >
+                  <span
+                    className="w-8 h-8 rounded-full border-[1.5px] border-[#1f2022] flex items-center justify-center text-lg"
+                    style={{ backgroundColor: `${p.color}55` }}
+                  >
+                    {p.avatar}
+                  </span>
+                  <span>{p.name}</span>
+                  {ready && <Check className="w-4 h-4 text-[#2e6f56]" strokeWidth={3} />}
+                </div>
+              );
+            })}
+            {activePlayers.length === 0 && (
+              <div className="font-mono text-xs uppercase tracking-widest text-[#e6dcf0]/75 border border-dashed border-[#e6dcf0]/40 px-4 py-2 rounded-full">
+                Waiting for players to join...
+              </div>
+            )}
+          </div>
+        </main>
+
+        <footer className="text-center font-mono text-[11px] uppercase tracking-widest text-[#e6dcf0]/70">
+          {BRAND.tagline}
+        </footer>
+      </div>
+    );
+  }
 
   return (
     <div className={`min-h-screen flex flex-col justify-between p-5 md:p-8 select-none overflow-hidden ${surfaceClass}`}>

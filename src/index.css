@@ -16,7 +16,7 @@
     --teal: #2b5b6c;
     --sky-teal: #3f7e7d;
     --felt: #1e3a34;
-    --hub: #262925;
+    --hub: #2d1f3c;
     --walnut: #5c3d28;
   }
 
@@ -35,9 +35,10 @@
   .tex-hub {
     background-color: var(--hub);
     background-image:
-      radial-gradient(rgba(243, 237, 224, 0.035) 1px, transparent 0),
-      linear-gradient(180deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.28));
-    background-size: 18px 18px, 100% 100%;
+      radial-gradient(rgba(250, 246, 236, 0.055) 1px, transparent 0),
+      radial-gradient(circle at 20% 15%, rgba(124, 79, 148, 0.34), transparent 55%),
+      linear-gradient(180deg, rgba(20, 12, 28, 0.12), rgba(18, 11, 26, 0.45));
+    background-size: 18px 18px, 100% 100%, 100% 100%;
   }
 
   .tex-felt {
