@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Check,
   Copy,
+  Cpu,
   Crown,
   Dices,
   Gauge,
@@ -26,6 +27,7 @@ import { generateRoomCode } from '../../network/peerService';
 import { PlayerRole, TeamId } from '../../types/network';
 import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
+import { localBotService, LocalBotState } from '../../services/localBotService';
 
 const AVATARS = ['🧠', '🦊', '🐯', '🐙', '🚀', '💎', '🍕', '🍄', '🦄', '⚡', '🦉', '🎨'];
 const COLORS = ['#3f7e7d', '#2b5b6c', '#d9a441', '#c96a42', '#c83e2b', '#7ea172', '#5c3d28'];
@@ -116,6 +118,11 @@ export const LobbyView: React.FC = () => {
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [localBotState, setLocalBotState] = useState<LocalBotState>(() => localBotService.getState());
+
+  useEffect(() => {
+    return localBotService.subscribe(setLocalBotState);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -519,6 +526,16 @@ export const LobbyView: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    onClick={() => addBot('local')}
+                    className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
+                    title="Add Free On-Device Local AI Bot (bge-small, ~33 MB cached once)"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <Cpu className="w-3.5 h-3.5" />
+                    <span>Local AI</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       if (!geminiApiKey) {
                         setShowBotModal(true);
@@ -555,6 +572,31 @@ export const LobbyView: React.FC = () => {
                       className="w-4 h-4 accent-[#c96a42] rounded cursor-pointer"
                     />
                   </label>
+                )}
+              </div>
+            )}
+
+            {/* Local AI download status indicator */}
+            {isHost && localBotState.status !== 'idle' && players.some(p => p.botType === 'local') && (
+              <div
+                className={`px-3 py-1.5 rounded border font-mono text-[11px] flex items-center justify-between gap-2 ${
+                  localBotState.status === 'ready'
+                    ? 'bg-[#e8f2ee] border-[#3f7e7d] text-[#1f4d43]'
+                    : localBotState.status === 'error'
+                    ? 'bg-[#fceae7] border-[#c83e2b] text-[#8d2416]'
+                    : 'bg-[#fff9ec] border-[#d9a441] text-[#6d4f12]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  {localBotState.status === 'loading' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Cpu className="w-3.5 h-3.5" />
+                  )}
+                  <span>{localBotState.message}</span>
+                </span>
+                {localBotState.status === 'loading' && (
+                  <span className="font-bold">{localBotState.progress}%</span>
                 )}
               </div>
             )}

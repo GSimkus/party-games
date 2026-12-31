@@ -16,6 +16,7 @@ import {
 } from '../games/cipher/cipherLogic';
 import { generateRandomCipherCode } from '../games/cipher/cipherWordList';
 import { botService } from '../services/botService';
+import { localBotService } from '../services/localBotService';
 
 interface NetworkContextValue {
   status: ConnectionStatus;
@@ -232,13 +233,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
           const botModel = encryptor.botModel || hostStateRef.current.model || 'gemini-3-flash-preview';
           const teamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
+          const usedClues = Object.values(teamState.clueHistory).flat();
           const result = await botService.generateCipherClues(
             encryptor.botType || 'chaos',
             preCheck.currentTurn?.secretCode || currentTurn.secretCode,
             teamState.keywords,
             hostStateRef.current.apiKey,
             botModel,
-            encryptor.systemPrompt
+            encryptor.systemPrompt,
+            usedClues
           );
 
           // Verify game state hasn't moved on during the async API call
@@ -283,7 +286,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (opposingHumans.length === 0) {
           const botCandidates = opposingPlayers.filter(p => p.isBot);
           if (botCandidates.length > 0) {
-            const leadBot = botCandidates.find(b => b.botType === 'gemini') || botCandidates[0];
+            const leadBot =
+              botCandidates.find(b => b.botType === 'gemini') ||
+              botCandidates.find(b => b.botType === 'local') ||
+              botCandidates[0];
             const timer = setTimeout(async () => {
               const preCheck = hostStateRef.current.cipher;
               if (
@@ -340,7 +346,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (activeHumans.length === 0) {
           const botCandidates = activeGuessers.filter(p => p.isBot);
           if (botCandidates.length > 0) {
-            const leadBot = botCandidates.find(b => b.botType === 'gemini') || botCandidates[0];
+            const leadBot =
+              botCandidates.find(b => b.botType === 'gemini') ||
+              botCandidates.find(b => b.botType === 'local') ||
+              botCandidates[0];
             const timer = setTimeout(async () => {
               const preCheck = hostStateRef.current.cipher;
               if (
@@ -790,22 +799,34 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const botId = `bot-${type}-${Date.now()}`;
     const botModel = model || hostStateRef.current.model || 'gemini-3-flash-preview';
     const cleanModelName = botModel.replace(/^models\//, '').replace(/^gemini-/, '');
-    const defaultName = type === 'gemini' ? `Gemini (${cleanModelName})` : 'Rando (Chaos)';
+    const defaultName =
+      type === 'gemini'
+        ? `Gemini (${cleanModelName})`
+        : type === 'local'
+        ? 'Local AI (bge-small)'
+        : 'Rando (Chaos)';
 
     const newBot: Player = {
       id: botId,
       name: name?.trim() || defaultName,
-      avatar: type === 'gemini' ? '🤖' : '🎲',
-      color: type === 'gemini' ? '#818cf8' : '#f43f5e',
+      avatar: type === 'gemini' ? '🤖' : type === 'local' ? '🧠' : '🎲',
+      color: type === 'gemini' ? '#2b5b6c' : type === 'local' ? '#3f7e7d' : '#c83e2b',
       role: 'player',
       team,
       isHost: false,
       connected: true,
       isBot: true,
       botType: type,
-      botModel: type === 'gemini' ? botModel : undefined,
+      botModel: type === 'gemini' ? botModel : type === 'local' ? 'bge-small' : undefined,
       systemPrompt: systemPrompt?.trim() || undefined
     };
+
+    if (type === 'local') {
+      // Lazy-load model and precomputed clue bank in the background on host only
+      localBotService.ensureLoaded().catch(() => {
+        // Fallback handled inside botService
+      });
+    }
 
     const updated = [...players, newBot];
     setPlayers(updated);

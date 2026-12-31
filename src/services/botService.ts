@@ -1,5 +1,6 @@
 import { BotType } from '../types/network';
 import { TeamKeywords } from '../types/cipher';
+import { localBotService } from './localBotService';
 
 const CHAOS_EXCUSES = [
   'I threw a virtual dart at the screen.',
@@ -201,6 +202,15 @@ export class BotService {
     model?: string,
     systemPrompt?: string
   ): Promise<BotGuessResult> {
+    // If Local on-device bot (Xenova/bge-small-en-v1.5)
+    if (botType === 'local') {
+      try {
+        return await localBotService.generateSpectrumGuess(poles, clue);
+      } catch {
+        return this.generateChaosGuess();
+      }
+    }
+
     // If Gemini bot and API key is provided
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
@@ -289,6 +299,16 @@ Respond with a JSON object in this exact schema:
     model?: string,
     systemPrompt?: string
   ): Promise<BotClueResult> {
+    if (botType === 'local') {
+      try {
+        return await localBotService.generateSpectrumClue(poles, target);
+      } catch {
+        const clue = CHAOS_CLUES[Math.floor(Math.random() * CHAOS_CLUES.length)];
+        const excuse = CHAOS_CLUE_EXCUSES[Math.floor(Math.random() * CHAOS_CLUE_EXCUSES.length)];
+        return { clue, reasoning: excuse };
+      }
+    }
+
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
         const prompt = `You are giving a clue in the game Spectrum. On a scale from ${poles.left} (0) to ${poles.right} (100), you need to name a clue that will make the players guess your secret number: ${target}.
@@ -339,8 +359,20 @@ Respond with JSON in this schema:
     keywords: TeamKeywords,
     apiKey?: string,
     model?: string,
-    systemPrompt?: string
+    systemPrompt?: string,
+    usedClues?: string[]
   ): Promise<CipherBotCluesResult> {
+    if (botType === 'local') {
+      try {
+        return await localBotService.generateCipherClues(secretCode, keywords, usedClues);
+      } catch {
+        return {
+          clues: getRandomChaosClues(),
+          reasoning: 'Local AI fell back to random chaos clues.'
+        };
+      }
+    }
+
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
         const word1 = keywords[secretCode[0]] || `Word #${secretCode[0]}`;
@@ -408,6 +440,17 @@ Respond with JSON in this schema:
     model?: string,
     systemPrompt?: string
   ): Promise<CipherBotGuessResult> {
+    if (botType === 'local') {
+      try {
+        return await localBotService.generateCipherDecryptGuess(clues, keywords);
+      } catch {
+        return {
+          guess: getRandomDistinctDigits(),
+          reasoning: 'Local AI fell back to random guess.'
+        };
+      }
+    }
+
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
         const prompt = `You are decrypting your teammate's code in Cipher (Decrypto).
@@ -464,6 +507,17 @@ Respond with JSON in this schema:
     model?: string,
     systemPrompt?: string
   ): Promise<CipherBotGuessResult> {
+    if (botType === 'local') {
+      try {
+        return await localBotService.generateCipherInterceptGuess(clues, clueHistory);
+      } catch {
+        return {
+          guess: getRandomDistinctDigits(),
+          reasoning: 'Local AI fell back to random intercept.'
+        };
+      }
+    }
+
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
         const historySummary = [1, 2, 3, 4]

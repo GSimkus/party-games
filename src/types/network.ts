@@ -4,7 +4,7 @@ export type PlayerRole = 'player' | 'spectator_tv';
 
 export type TeamId = 'white' | 'black';
 
-export type BotType = 'gemini' | 'chaos';
+export type BotType = 'gemini' | 'chaos' | 'local';
 
 export interface Player {
   id: string; // Peer ID

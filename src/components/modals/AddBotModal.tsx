@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, Dices, X } from 'lucide-react';
+import { Bot, Cpu, Dices, X } from 'lucide-react';
 import { BotType, GameId, TeamId } from '../../types/network';
 
 interface AddBotModalProps {
@@ -59,6 +59,8 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
     e.preventDefault();
     if (botType === 'chaos') {
       onAddBot('chaos', team, undefined, undefined, name.trim() || undefined);
+    } else if (botType === 'local') {
+      onAddBot('local', team, 'bge-small', undefined, name.trim() || undefined);
     } else {
       const finalModel = selectedModel === 'custom' ? customModel.trim() || defaultModel : selectedModel;
       onAddBot('gemini', team, finalModel, systemPrompt.trim() || undefined, name.trim() || undefined);
@@ -79,10 +81,10 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
           <div className="flex items-center gap-2.5">
             <span
               className={`w-8 h-8 rounded border-2 border-[#1f2022] flex items-center justify-center text-[#faf6ec] ${
-                botType === 'gemini' ? 'bg-[#2b5b6c]' : 'bg-[#c83e2b]'
+                botType === 'gemini' ? 'bg-[#2b5b6c]' : botType === 'local' ? 'bg-[#3f7e7d]' : 'bg-[#c83e2b]'
               }`}
             >
-              {botType === 'gemini' ? <Bot className="w-4 h-4" /> : <Dices className="w-4 h-4" />}
+              {botType === 'gemini' ? <Bot className="w-4 h-4" /> : botType === 'local' ? <Cpu className="w-4 h-4" /> : <Dices className="w-4 h-4" />}
             </span>
             <h3 className="font-display text-3xl font-extrabold uppercase tracking-wider text-[#1f2022]">
               Add Bot Player
@@ -99,30 +101,42 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
         </div>
 
         {/* Bot Type Selector */}
-        <div className="grid grid-cols-2 gap-2 mb-4">
+        <div className="grid grid-cols-3 gap-1.5 mb-4">
+          <button
+            type="button"
+            onClick={() => setBotType('local')}
+            className={`py-2 px-2 rounded border-2 font-mono text-[11px] font-bold uppercase flex items-center justify-center gap-1 transition ${
+              botType === 'local'
+                ? 'bg-[#3f7e7d] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#1f2022]'
+                : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span>Local AI</span>
+          </button>
           <button
             type="button"
             onClick={() => setBotType('gemini')}
-            className={`py-2 px-3 rounded border-2 font-mono text-xs font-bold uppercase flex items-center justify-center gap-1.5 transition ${
+            className={`py-2 px-2 rounded border-2 font-mono text-[11px] font-bold uppercase flex items-center justify-center gap-1 transition ${
               botType === 'gemini'
                 ? 'bg-[#2b5b6c] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#1f2022]'
                 : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
             }`}
           >
             <Bot className="w-3.5 h-3.5" />
-            <span>Gemini LLM</span>
+            <span>Gemini</span>
           </button>
           <button
             type="button"
             onClick={() => setBotType('chaos')}
-            className={`py-2 px-3 rounded border-2 font-mono text-xs font-bold uppercase flex items-center justify-center gap-1.5 transition ${
+            className={`py-2 px-2 rounded border-2 font-mono text-[11px] font-bold uppercase flex items-center justify-center gap-1 transition ${
               botType === 'chaos'
                 ? 'bg-[#c83e2b] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#1f2022]'
                 : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
             }`}
           >
             <Dices className="w-3.5 h-3.5" />
-            <span>Chaos Bot</span>
+            <span>Chaos</span>
           </button>
         </div>
 
@@ -135,7 +149,13 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={botType === 'gemini' ? 'e.g. Sherlock or Gemini Flash' : 'Rando (Chaos)'}
+              placeholder={
+                botType === 'gemini'
+                  ? 'e.g. Sherlock or Gemini Flash'
+                  : botType === 'local'
+                  ? 'Local AI (bge-small)'
+                  : 'Rando (Chaos)'
+              }
               className="input-print w-full px-3.5 py-2.5 text-sm font-semibold"
             />
           </div>
@@ -203,6 +223,14 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
             </>
           )}
 
+          {botType === 'local' && (
+            <div className="p-3 rounded bg-[#e8f2ee] border-[1.5px] border-[#3f7e7d] font-mono text-[11px] text-[#1f4d43]">
+              <strong className="block mb-1">Free &bull; On-Device &bull; Dynamic Clue Bank</strong>
+              Runs <code>bge-small-en-v1.5</code> (~33 MB cached once on the host browser) for smart
+              guessing and dynamic clue-giving across any card deck. Zero API key needed.
+            </div>
+          )}
+
           {botType === 'chaos' && (
             <div className="p-3 rounded bg-[#fceae7] border-[1.5px] border-[#c83e2b]/60 font-mono text-[11px] text-[#6d322a]">
               <strong className="block mb-1 text-[#8d2416]">Zero API Key Needed</strong>
@@ -255,7 +283,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
               type="submit"
               className="btn-stamp px-5 py-2 bg-[#d9a441] text-[#1f2022] text-base"
             >
-              Add {botType === 'gemini' ? 'AI Bot' : 'Chaos Bot'}
+              Add {botType === 'gemini' ? 'AI Bot' : botType === 'local' ? 'Local AI' : 'Chaos Bot'}
             </button>
           </div>
         </form>
