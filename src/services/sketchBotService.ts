@@ -3,6 +3,7 @@ import { SketchStroke } from '../types/sketch';
 import { buildChaosDoodle, buildProceduralDoodle } from '../games/sketch/doodleLibrary';
 import { CHAOS_CAPTIONS, getDecoyBluffs } from '../games/sketch/sketchPrompts';
 import { renderStrokesToWebP } from '../games/sketch/SketchCanvas';
+import { compileShapePrimitive } from '../games/sketch/shapePrimitives';
 import { DEFAULT_GEMINI_MODEL, botService } from './botService';
 import {
   ThinkingPreference,
@@ -125,6 +126,16 @@ function normalizeGeminiDrawing(raw: any): SketchStroke[] {
     valid.push({ kind: 'bg', color: raw.bg.trim(), width: 0, pts: [] });
   }
 
+  // Optional high-level shape primitives (compiled into crisp closed strokes + fills)
+  if (Array.isArray(raw?.shapes)) {
+    for (const shape of raw.shapes.slice(0, 28)) {
+      const compiled = compileShapePrimitive(shape);
+      if (compiled.length > 0) {
+        valid.push(...compiled);
+      }
+    }
+  }
+
   const rawStrokes = Array.isArray(raw) ? raw : raw?.strokes;
   if (Array.isArray(rawStrokes)) {
     for (const item of rawStrokes.slice(0, 48)) {
@@ -198,14 +209,24 @@ class SketchBotService {
 Use a 0..100 coordinate canvas ([0,0] top-left, [100,100] bottom-right).
 You may include:
 - optional "bg" canvas background color (e.g. #fffdf8 cream, #dfeff5 sky, #e1f0e6 sage, #f3e7ce parchment, #1f2428 night)
-- 10 to 40 "strokes" (closed outlines, smooth curves/circles using 8–16 pts, and expressive details)
-- optional "fills" (MS Paint bucket flood-fills inside closed outlines using an interior point [x, y])
+- optional "shapes" (PREFERRED for crisp bodies, heads, wheels, hats, suns, buildings — supports optional "fill" hex!)
+  - { "shape": "ellipse", "cx": 50, "cy": 50, "rx": 18, "ry": 12, "stroke": "#1f2022", "fill": "#5aa6c8" }
+  - { "shape": "circle", "cx": 50, "cy": 40, "r": 12, "stroke": "#1f2022", "fill": "#f2d64b" }
+  - { "shape": "rect", "x": 30, "y": 40, "w": 40, "h": 30, "stroke": "#1f2022", "fill": "#c83e2b" }
+  - { "shape": "triangle", "pts": [[50,20],[70,60],[30,60]], "stroke": "#1f2022", "fill": "#d9a441" }
+  - { "shape": "arc", "cx": 50, "cy": 50, "r": 14, "startDeg": 15, "endDeg": 165, "stroke": "#1f2022" }
+  - { "shape": "line", "x1": 20, "y1": 80, "x2": 80, "y2": 80, "stroke": "#1f2022" }
+- 6 to 30 freehand "strokes" for expressive details (eyes, fins, legs, whiskers, action lines)
+- optional "fills" (MS Paint bucket flood-fills inside closed freehand outlines using an interior point [x, y])
 
 Allowed palette: #1f2022 (black), #ffffff (white), #7d7564 (gray), #c83e2b (red), #e07a9a (pink), #c96a42 (orange), #d9a441 (mustard), #f2d64b (yellow), #2e6f56 (green), #5aa6c8 (sky blue), #2b5b6c (teal), #6c4d82 (purple).
 
 Schema:
 {
   "bg": "#dfeff5",
+  "shapes": [
+    { "shape": "ellipse", "cx": 50, "cy": 56, "rx": 26, "ry": 16, "stroke": "#1f2022", "fill": "#5aa6c8" }
+  ],
   "strokes": [
     { "color": "#1f2022", "pts": [[x1, y1], [x2, y2], [x3, y3]] }
   ],

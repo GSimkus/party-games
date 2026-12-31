@@ -2,10 +2,17 @@ import { SketchStroke } from '../../types/sketch';
 
 type Poly = [number, number][];
 
+interface DoodleAnchors {
+  top?: [number, number];  // Where a hat / crown sits
+  hand?: [number, number]; // Where a held prop attaches
+  ride?: [number, number]; // Where a rider sits on top
+}
+
 interface DoodleDef {
   keywords: string[];
   color: string;
   polys: Poly[];
+  anchors?: DoodleAnchors;
 }
 
 function circlePoly(cx: number, cy: number, r: number, segs = 14): Poly {
@@ -320,8 +327,33 @@ function clamp01(n: number): number {
   return Math.max(0.02, Math.min(0.98, n));
 }
 
+export type SpatialRelation = 'wearing' | 'holding' | 'riding' | 'side';
+
+export function detectSpatialRelation(promptText: string): SpatialRelation {
+  const lower = promptText.toLowerCase();
+  if (/\b(wearing|wears|in a .* (hat|crown|suit|scarf)|with a (hat|crown|party hat|top hat))\b/.test(lower)) {
+    return 'wearing';
+  }
+  if (/\b(riding|rides|sitting on|on a|on an|driving|piloting|surfing)\b/.test(lower)) {
+    return 'riding';
+  }
+  if (/\b(holding|holds|carrying|carries|lifting|playing|with a|with an|eating)\b/.test(lower)) {
+    return 'holding';
+  }
+  return 'side';
+}
+
+function getAnchor(def: DoodleDef, key: keyof DoodleAnchors): [number, number] {
+  if (def.anchors?.[key]) return def.anchors[key]!;
+  if (key === 'top') return [0.5, 0.28];
+  if (key === 'hand') return [0.78, 0.5];
+  return [0.5, 0.36];
+}
+
 /**
- * Matches up to 2 distinct doodles from a prompt string and stitches them side by side.
+ * Matches up to 3 distinct doodles from a prompt string and composes them
+ * using spatial anchors for "wearing" (top), "with a / holding" (hand),
+ * and "riding / sitting on" (rider seated on top of mount).
  */
 export function buildProceduralDoodle(promptText: string): SketchStroke[] {
   const lower = promptText.toLowerCase();
@@ -348,7 +380,6 @@ export function buildProceduralDoodle(promptText: string): SketchStroke[] {
   const pickedKeys = matches.map((m) => m.key).slice(0, 3);
 
   if (pickedKeys.length === 0) {
-    // Fallback: draw a cute expressive doodle
     return placeDoodle(DOODLES.smiley, 0.2, 0.14, 0.6, 0.72, 0.012);
   }
 
@@ -356,16 +387,62 @@ export function buildProceduralDoodle(promptText: string): SketchStroke[] {
     return placeDoodle(DOODLES[pickedKeys[0]], 0.15, 0.1, 0.7, 0.8, 0.008);
   }
 
+  const relation = detectSpatialRelation(promptText);
+  const first = DOODLES[pickedKeys[0]];
+  const second = DOODLES[pickedKeys[1]];
+
   if (pickedKeys.length === 2) {
-    // Two-object composition side by side (e.g., shark + bicycle)
-    const left = placeDoodle(DOODLES[pickedKeys[0]], 0.03, 0.18, 0.46, 0.62, 0.007);
-    const right = placeDoodle(DOODLES[pickedKeys[1]], 0.51, 0.2, 0.46, 0.6, 0.007);
+    if (relation === 'wearing') {
+      // Base subject centered lower; worn item placed on subject's top/head anchor
+      const baseBox = { x: 0.16, y: 0.26, sx: 0.68, sy: 0.66 };
+      const [ax, ay] = getAnchor(first, 'top');
+      const hatSx = 0.34;
+      const hatSy = 0.28;
+      const hatX = clamp01(baseBox.x + ax * baseBox.sx - hatSx / 2);
+      const hatY = clamp01(baseBox.y + ay * baseBox.sy - hatSy * 0.78);
+      return [
+        ...placeDoodle(first, baseBox.x, baseBox.y, baseBox.sx, baseBox.sy, 0.006),
+        ...placeDoodle(second, hatX, hatY, hatSx, hatSy, 0.005)
+      ];
+    }
+
+    if (relation === 'riding') {
+      // Mount sits lower; rider sits centered above mount's ride anchor
+      const mountBox = { x: 0.14, y: 0.36, sx: 0.72, sy: 0.58 };
+      const [ax, ay] = getAnchor(second, 'ride');
+      const riderSx = 0.44;
+      const riderSy = 0.42;
+      const riderX = clamp01(mountBox.x + ax * mountBox.sx - riderSx / 2);
+      const riderY = clamp01(mountBox.y + ay * mountBox.sy - riderSy * 0.72);
+      return [
+        ...placeDoodle(second, mountBox.x, mountBox.y, mountBox.sx, mountBox.sy, 0.006),
+        ...placeDoodle(first, riderX, riderY, riderSx, riderSy, 0.005)
+      ];
+    }
+
+    if (relation === 'holding') {
+      // Subject centered slightly left; held prop attached at subject's hand anchor
+      const baseBox = { x: 0.08, y: 0.18, sx: 0.64, sy: 0.7 };
+      const [ax, ay] = getAnchor(first, 'hand');
+      const propSx = 0.34;
+      const propSy = 0.36;
+      const propX = clamp01(Math.min(0.64, baseBox.x + ax * baseBox.sx - propSx * 0.25));
+      const propY = clamp01(baseBox.y + ay * baseBox.sy - propSy * 0.5);
+      return [
+        ...placeDoodle(first, baseBox.x, baseBox.y, baseBox.sx, baseBox.sy, 0.006),
+        ...placeDoodle(second, propX, propY, propSx, propSy, 0.005)
+      ];
+    }
+
+    // Side-by-side fallback
+    const left = placeDoodle(first, 0.03, 0.18, 0.46, 0.62, 0.007);
+    const right = placeDoodle(second, 0.51, 0.2, 0.46, 0.6, 0.007);
     return [...left, ...right];
   }
 
   // Three-object scene composition (two foreground, one top-center accent)
-  const left = placeDoodle(DOODLES[pickedKeys[0]], 0.03, 0.34, 0.42, 0.56, 0.006);
-  const right = placeDoodle(DOODLES[pickedKeys[1]], 0.55, 0.34, 0.42, 0.56, 0.006);
+  const left = placeDoodle(first, 0.03, 0.34, 0.42, 0.56, 0.006);
+  const right = placeDoodle(second, 0.55, 0.34, 0.42, 0.56, 0.006);
   const top = placeDoodle(DOODLES[pickedKeys[2]], 0.32, 0.03, 0.36, 0.4, 0.006);
   return [...top, ...left, ...right];
 }
