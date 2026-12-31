@@ -10,6 +10,7 @@ import {
   buildThinkingConfig,
   getNextLowerThinkingLevel,
   getTimeoutMs,
+  isDecisionModel,
   resolveInitialThinkingLevel
 } from './geminiPresets';
 
@@ -234,10 +235,11 @@ Schema:
     { "color": "#f2d64b", "pt": [cx, cy] }
   ]
 }`;
+        const creativeModel = isDecisionModel(model || '') ? DEFAULT_GEMINI_MODEL : model || DEFAULT_GEMINI_MODEL;
         const result = await botService.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || DEFAULT_GEMINI_MODEL,
+          creativeModel,
           systemPrompt,
           { thinkingLevel, taskKind: 'creative' }
         );
@@ -297,11 +299,12 @@ Return JSON: { "text": "<3-7 word funny bluff>" }`
               : `Look at this quick sketch from a drawing-chain party game. Guess literally and humorously what it shows in 3 to 7 words.
 Return JSON: { "text": "<3-7 word caption>" }`;
 
+          const creativeModel = isDecisionModel(model || '') ? DEFAULT_GEMINI_MODEL : model || DEFAULT_GEMINI_MODEL;
           const res = await callGeminiVisionJson<any>(
             prompt,
             dataUrl,
             apiKey,
-            model || DEFAULT_GEMINI_MODEL,
+            creativeModel,
             systemPrompt,
             thinkingLevel
           );

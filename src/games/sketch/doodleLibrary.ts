@@ -3,16 +3,23 @@ import { SketchStroke } from '../../types/sketch';
 type Poly = [number, number][];
 
 interface DoodleAnchors {
-  top?: [number, number];  // Where a hat / crown sits
-  hand?: [number, number]; // Where a held prop attaches
-  ride?: [number, number]; // Where a rider sits on top
+  top?: [number, number];   // Where a hat / crown sits
+  eyes?: [number, number];  // Where sunglasses / glasses sit
+  neck?: [number, number];  // Where a scarf / tie sits
+  torso?: [number, number]; // Where a suit / cape / shirt sits
+  feet?: [number, number];  // Where boots / shoes sit
+  hand?: [number, number];  // Where a held prop attaches
+  ride?: [number, number];  // Where a rider sits on top
 }
+
+export type WearSlot = 'top' | 'eyes' | 'neck' | 'torso' | 'feet';
 
 interface DoodleDef {
   keywords: string[];
   color: string;
   polys: Poly[];
   anchors?: DoodleAnchors;
+  wearSlot?: WearSlot;
 }
 
 function circlePoly(cx: number, cy: number, r: number, segs = 14): Poly {
@@ -345,9 +352,33 @@ export function detectSpatialRelation(promptText: string): SpatialRelation {
 
 function getAnchor(def: DoodleDef, key: keyof DoodleAnchors): [number, number] {
   if (def.anchors?.[key]) return def.anchors[key]!;
-  if (key === 'top') return [0.5, 0.28];
-  if (key === 'hand') return [0.78, 0.5];
-  return [0.5, 0.36];
+  switch (key) {
+    case 'top':
+      return [0.5, 0.24];
+    case 'eyes':
+      return [0.5, 0.44];
+    case 'neck':
+      return [0.5, 0.62];
+    case 'torso':
+      return [0.5, 0.66];
+    case 'feet':
+      return [0.5, 0.88];
+    case 'hand':
+      return [0.78, 0.5];
+    case 'ride':
+    default:
+      return [0.5, 0.36];
+  }
+}
+
+export function inferWearSlot(promptText: string, propDef?: DoodleDef): WearSlot {
+  if (propDef?.wearSlot) return propDef.wearSlot;
+  const lower = promptText.toLowerCase();
+  if (/\b(sunglasses|glasses|shades|goggles|monocle|mask|blindfold)\b/.test(lower)) return 'eyes';
+  if (/\b(scarf|tie|bowtie|necklace|collar)\b/.test(lower)) return 'neck';
+  if (/\b(suit|shirt|jacket|coat|cape|sweater|dress|armor|vest|apron)\b/.test(lower)) return 'torso';
+  if (/\b(shoes|boots|socks|sneakers|flippers|skates)\b/.test(lower)) return 'feet';
+  return 'top';
 }
 
 /**
@@ -393,16 +424,23 @@ export function buildProceduralDoodle(promptText: string): SketchStroke[] {
 
   if (pickedKeys.length === 2) {
     if (relation === 'wearing') {
-      // Base subject centered lower; worn item placed on subject's top/head anchor
+      // Base subject centered lower; worn item placed on the context-appropriate wear slot
       const baseBox = { x: 0.16, y: 0.26, sx: 0.68, sy: 0.66 };
-      const [ax, ay] = getAnchor(first, 'top');
-      const hatSx = 0.34;
-      const hatSy = 0.28;
-      const hatX = clamp01(baseBox.x + ax * baseBox.sx - hatSx / 2);
-      const hatY = clamp01(baseBox.y + ay * baseBox.sy - hatSy * 0.78);
+      const slot = inferWearSlot(promptText, second);
+      const [ax, ay] = getAnchor(first, slot);
+      const sizeMap: Record<WearSlot, { sx: number; sy: number; yBias: number }> = {
+        top: { sx: 0.34, sy: 0.28, yBias: 0.78 },
+        eyes: { sx: 0.36, sy: 0.18, yBias: 0.5 },
+        neck: { sx: 0.36, sy: 0.2, yBias: 0.4 },
+        torso: { sx: 0.46, sy: 0.38, yBias: 0.45 },
+        feet: { sx: 0.36, sy: 0.22, yBias: 0.2 }
+      };
+      const cfg = sizeMap[slot];
+      const itemX = clamp01(baseBox.x + ax * baseBox.sx - cfg.sx / 2);
+      const itemY = clamp01(baseBox.y + ay * baseBox.sy - cfg.sy * cfg.yBias);
       return [
         ...placeDoodle(first, baseBox.x, baseBox.y, baseBox.sx, baseBox.sy, 0.006),
-        ...placeDoodle(second, hatX, hatY, hatSx, hatSy, 0.005)
+        ...placeDoodle(second, itemX, itemY, cfg.sx, cfg.sy, 0.005)
       ];
     }
 

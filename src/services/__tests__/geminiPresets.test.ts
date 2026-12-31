@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
   GEMINI_MODEL_PRESETS,
   getNextLowerThinkingLevel,
+  isDecisionModel,
   isHeavyGeminiModel,
   resolveInitialThinkingLevel
 } from '../geminiPresets';
@@ -102,5 +103,48 @@ describe('geminiPresets & adaptive thinking fallback', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(bodies[0].generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'LOW' });
     expect(bodies[1].generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  it('routes gemini-decision-2 through the Decisions API for Spectrum score and Cipher distinct choice', async () => {
+    expect(isDecisionModel('gemini-decision-2')).toBe(true);
+    expect(isDecisionModel('gemini-4-hydrogen')).toBe(false);
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        answers: { rating: { type: 'score', score: 8.5, confidence: 0.91 } }
+      })
+    } as any);
+
+    const spec = await botService.generateSpectrumGuess(
+      'gemini',
+      { left: 'Cold', right: 'Hot' },
+      'Campfire',
+      'fake-key',
+      'gemini-decision-2'
+    );
+    expect(spec.guess).toBe(75); // (8.5 - 1) / 10 * 100
+    expect(spec.reasoning).toContain('Gemini Decision');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        answers: {
+          c0: { type: 'choice', choice: '3', probabilities: { '1': 0.1, '2': 0.1, '3': 0.7, '4': 0.1 } },
+          c1: { type: 'choice', choice: '3', probabilities: { '1': 0.5, '2': 0.1, '3': 0.6, '4': 0.05 } },
+          c2: { type: 'choice', choice: '2', probabilities: { '1': 0.05, '2': 0.8, '3': 0.05, '4': 0.1 } }
+        }
+      })
+    } as any);
+
+    const ciph = await botService.generateCipherDecryptGuess(
+      'gemini',
+      ['heat', 'leaf', 'orbit'],
+      { 1: 'Sun', 2: 'Moon', 3: 'Fire', 4: 'Rock' },
+      'fake-key',
+      'gemini-decision-2'
+    );
+    // Must pick distinct digits maximizing probability sum -> [3, 1, 2]
+    expect(ciph.guess).toEqual([3, 1, 2]);
   });
 });

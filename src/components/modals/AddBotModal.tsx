@@ -221,7 +221,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                         className="input-print w-full px-2 py-1.5 text-[11px]"
                       >
                         <option value="">Same as above</option>
-                        {GEMINI_MODEL_PRESETS.map((m) => (
+                        {GEMINI_MODEL_PRESETS.filter((m) => m.tier !== 'decision').map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.displayName}
                           </option>

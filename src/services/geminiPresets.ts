@@ -5,13 +5,14 @@ export type BotTaskKind = 'fast' | 'creative';
 export interface GeminiPresetModel {
   id: string;
   displayName: string;
-  tier: 'fast' | 'balanced' | 'heavy';
+  tier: 'fast' | 'balanced' | 'heavy' | 'decision';
 }
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 
 export const GEMINI_MODEL_PRESETS: GeminiPresetModel[] = [
   { id: 'gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen (Default)', tier: 'balanced' },
+  { id: 'gemini-decision-2', displayName: 'Gemini Decision 2 (Choice/Guessing Only)', tier: 'decision' },
   { id: 'gemini-4-helium', displayName: 'Gemini 4 Helium (Fast Next-Gen)', tier: 'fast' },
   { id: 'gemini-4-neon', displayName: 'Gemini 4 Neon (Heavy Reasoning)', tier: 'heavy' },
   { id: 'gemini-4-carbon', displayName: 'Gemini 4 Carbon (Heavy-Duty)', tier: 'heavy' },
@@ -19,6 +20,11 @@ export const GEMINI_MODEL_PRESETS: GeminiPresetModel[] = [
   { id: 'gemini-3.8-flash', displayName: 'Gemini 3.8 Flash (Fast & Efficient)', tier: 'fast' },
   { id: 'gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite (Budget)', tier: 'fast' }
 ];
+
+export function isDecisionModel(model: string): boolean {
+  const lower = model.toLowerCase();
+  return lower.includes('decision') || lower.includes('choice');
+}
 
 const THINKING_ORDER: (GeminiThinkingLevel | 'OFF')[] = ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL', 'OFF'];
 

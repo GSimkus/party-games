@@ -8,6 +8,7 @@ import {
   buildThinkingConfig,
   getNextLowerThinkingLevel,
   getTimeoutMs,
+  isDecisionModel,
   resolveInitialThinkingLevel
 } from './geminiPresets';
 
@@ -247,6 +248,66 @@ export class BotService {
     throw lastError || new Error('Gemini request failed.');
   }
 
+  // Helper for Gemini Decisions API (gemini-decision-2 / zero-output-token calibrated choice & score)
+  public async callGeminiDecisions(
+    input: string,
+    questions: Record<string, any>,
+    apiKey: string,
+    model: string = 'gemini-decision-2'
+  ): Promise<Record<string, any>> {
+    const cleanModel = model.replace(/^models\//, '');
+    const url = 'https://generativelanguage.googleapis.com/v1beta/decisions';
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey.trim()
+        },
+        body: JSON.stringify({ model: cleanModel, input, questions }),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`Decisions API error (${response.status}): ${errText.slice(0, 140)}`);
+      }
+      const data = await response.json();
+      return data?.answers || {};
+    } catch (err) {
+      clearTimeout(timeoutId);
+      throw err;
+    }
+  }
+
+  private pickBestDistinctTriple(
+    probsByClue: [Record<string, number>, Record<string, number>, Record<string, number>]
+  ): [number, number, number] {
+    const digits = [1, 2, 3, 4];
+    let best: [number, number, number] = [1, 2, 3];
+    let bestScore = -1;
+    for (const a of digits) {
+      for (const b of digits) {
+        if (b === a) continue;
+        for (const c of digits) {
+          if (c === a || c === b) continue;
+          const score =
+            (probsByClue[0][String(a)] || 0) +
+            (probsByClue[1][String(b)] || 0) +
+            (probsByClue[2][String(c)] || 0);
+          if (score > bestScore) {
+            bestScore = score;
+            best = [a, b, c];
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   // Generate a Guess for Spectrum
   public async generateSpectrumGuess(
     botType: BotType,
@@ -261,6 +322,38 @@ export class BotService {
     if (botType === 'local') {
       try {
         return await localBotService.generateSpectrumGuess(poles, clue);
+      } catch {
+        return this.generateChaosGuess();
+      }
+    }
+
+    // If Gemini Decisions API (gemini-decision-2) is selected for guessing
+    if (botType === 'gemini' && apiKey?.trim() && isDecisionModel(model || '')) {
+      try {
+        const input = `Spectrum game scale: 0 = "${poles.left}", 100 = "${poles.right}". Clue: "${clue}".`;
+        const answers = await this.callGeminiDecisions(
+          input,
+          {
+            rating: {
+              type: 'score',
+              instructions: `Rate where "${clue}" falls between "${poles.left}" (1) and "${poles.right}" (11).`,
+              options: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']
+            }
+          },
+          apiKey,
+          model || 'gemini-decision-2'
+        );
+        const rawScore = Number(answers?.rating?.score);
+        if (!Number.isNaN(rawScore)) {
+          // Map 1..11 rubric expected value onto 0..100 dial
+          const scaled = Math.max(0, Math.min(100, Math.round(((rawScore - 1) / 10) * 100)));
+          const conf = answers?.rating?.confidence;
+          const confText = typeof conf === 'number' ? ` (${Math.round(conf * 100)}% conf)` : '';
+          return {
+            guess: scaled,
+            reasoning: `Gemini Decision scored ${scaled}/100 between ${poles.left} and ${poles.right}${confText}.`
+          };
+        }
       } catch {
         return this.generateChaosGuess();
       }
@@ -383,10 +476,11 @@ Respond with JSON in this schema:
   "reasoning": "<a concise 1-sentence explanation of why you chose this clue for target ${target}>"
 }`;
 
+        const creativeModel = isDecisionModel(model || '') ? DEFAULT_GEMINI_MODEL : model || DEFAULT_GEMINI_MODEL;
         const result = await this.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || DEFAULT_GEMINI_MODEL,
+          creativeModel,
           systemPrompt,
           { thinkingLevel, taskKind: 'creative' }
         );
@@ -462,10 +556,11 @@ Respond with JSON in this schema:
   "reasoning": "<1-sentence summary of your clue choices>"
 }`;
 
+        const creativeModel = isDecisionModel(model || '') ? DEFAULT_GEMINI_MODEL : model || DEFAULT_GEMINI_MODEL;
         const result = await this.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || DEFAULT_GEMINI_MODEL,
+          creativeModel,
           systemPrompt,
           { thinkingLevel, taskKind: 'creative' }
         );
@@ -508,6 +603,36 @@ Respond with JSON in this schema:
         return {
           guess: getRandomDistinctDigits(),
           reasoning: 'Guess Goblin: Local AI fell back to random guess.'
+        };
+      }
+    }
+
+    if (botType === 'gemini' && apiKey?.trim() && isDecisionModel(model || '')) {
+      try {
+        const input = `Team keywords:\n1: ${keywords[1]}\n2: ${keywords[2]}\n3: ${keywords[3]}\n4: ${keywords[4]}\nClues: 1) "${clues[0]}", 2) "${clues[1]}", 3) "${clues[2]}".`;
+        const answers = await this.callGeminiDecisions(
+          input,
+          {
+            c0: { type: 'choice', instructions: `Which keyword (1-4) matches clue "${clues[0]}"?`, options: ['1', '2', '3', '4'] },
+            c1: { type: 'choice', instructions: `Which keyword (1-4) matches clue "${clues[1]}"?`, options: ['1', '2', '3', '4'] },
+            c2: { type: 'choice', instructions: `Which keyword (1-4) matches clue "${clues[2]}"?`, options: ['1', '2', '3', '4'] }
+          },
+          apiKey,
+          model || 'gemini-decision-2'
+        );
+        const triple = this.pickBestDistinctTriple([
+          answers?.c0?.probabilities || { [answers?.c0?.choice]: 1 },
+          answers?.c1?.probabilities || { [answers?.c1?.choice]: 1 },
+          answers?.c2?.probabilities || { [answers?.c2?.choice]: 1 }
+        ]);
+        return {
+          guess: triple,
+          reasoning: `Gemini Decision matched clues to [${triple.join(' - ')}].`
+        };
+      } catch {
+        return {
+          guess: getRandomDistinctDigits(),
+          reasoning: 'Guess Goblin: Gemini Decision fell back to random guess.'
         };
       }
     }
@@ -577,6 +702,39 @@ Respond with JSON in this schema:
         return {
           guess: getRandomDistinctDigits(),
           reasoning: 'Guess Goblin: Local AI fell back to random intercept.'
+        };
+      }
+    }
+
+    if (botType === 'gemini' && apiKey?.trim() && isDecisionModel(model || '')) {
+      try {
+        const historySummary = [1, 2, 3, 4]
+          .map((slot) => `Slot ${slot}: ${clueHistory[slot]?.length ? clueHistory[slot].join(', ') : '(no clues yet)'}`)
+          .join('\n');
+        const input = `Past opponent clues by slot:\n${historySummary}\nNew clues: 1) "${clues[0]}", 2) "${clues[1]}", 3) "${clues[2]}".`;
+        const answers = await this.callGeminiDecisions(
+          input,
+          {
+            c0: { type: 'choice', instructions: `Which slot (1-4) matches clue "${clues[0]}"?`, options: ['1', '2', '3', '4'] },
+            c1: { type: 'choice', instructions: `Which slot (1-4) matches clue "${clues[1]}"?`, options: ['1', '2', '3', '4'] },
+            c2: { type: 'choice', instructions: `Which slot (1-4) matches clue "${clues[2]}"?`, options: ['1', '2', '3', '4'] }
+          },
+          apiKey,
+          model || 'gemini-decision-2'
+        );
+        const triple = this.pickBestDistinctTriple([
+          answers?.c0?.probabilities || { [answers?.c0?.choice]: 1 },
+          answers?.c1?.probabilities || { [answers?.c1?.choice]: 1 },
+          answers?.c2?.probabilities || { [answers?.c2?.choice]: 1 }
+        ]);
+        return {
+          guess: triple,
+          reasoning: `Gemini Decision intercepted [${triple.join(' - ')}].`
+        };
+      } catch {
+        return {
+          guess: getRandomDistinctDigits(),
+          reasoning: 'Guess Goblin: Gemini Decision fell back to random intercept.'
         };
       }
     }

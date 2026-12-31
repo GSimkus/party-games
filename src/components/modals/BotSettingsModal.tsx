@@ -254,11 +254,13 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
                 className="input-print w-full px-3 py-2 text-xs font-medium"
               >
                 <option value="">Same as default</option>
-                {availableModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.displayName || m.id}
-                  </option>
-                ))}
+                {availableModels
+                  .filter((m) => !m.id.toLowerCase().includes('decision'))
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.displayName || m.id}
+                    </option>
+                  ))}
               </select>
             </div>
 

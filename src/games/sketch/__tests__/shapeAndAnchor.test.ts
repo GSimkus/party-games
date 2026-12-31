@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileShapePrimitive } from '../shapePrimitives';
-import { buildProceduralDoodle, detectSpatialRelation } from '../doodleLibrary';
+import { buildProceduralDoodle, detectSpatialRelation, inferWearSlot } from '../doodleLibrary';
 
 function avgY(strokes: { pts: [number, number][] }[]): number {
   const all = strokes.flatMap((s) => s.pts);
@@ -46,6 +46,14 @@ describe('shapePrimitives & spatial anchor doodle composition', () => {
     expect(detectSpatialRelation('A duck holding an umbrella')).toBe('holding');
     expect(detectSpatialRelation('A robot with a pizza')).toBe('holding');
     expect(detectSpatialRelation('Cat and rocket')).toBe('side');
+  });
+
+  it('infers context-dependent wearing slots (top, eyes, neck, torso, feet)', () => {
+    expect(inferWearSlot('A whale wearing a hat')).toBe('top');
+    expect(inferWearSlot('An owl wearing sunglasses')).toBe('eyes');
+    expect(inferWearSlot('A mountain wearing a scarf')).toBe('neck');
+    expect(inferWearSlot('A pineapple wearing a suit')).toBe('torso');
+    expect(inferWearSlot('A duck wearing boots')).toBe('feet');
   });
 
   it('places worn hat above the whale and rider above the bicycle', () => {
