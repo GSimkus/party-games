@@ -349,7 +349,13 @@ export const LobbyView: React.FC = () => {
   // ==================== INSIDE ROOM: DUAL-IDENTITY TABLETOP HUB ====================
   const playablePlayers = players.filter((p) => p.role === 'player' || p.isBot);
   const playableCount = playablePlayers.length;
-  const readyCount = playablePlayers.filter((p) => p.isBot || !!p.ready).length;
+  const hostIsTv = players.some((p) => p.isHost && p.role === 'spectator_tv');
+  const controllerPlayerId = hostIsTv
+    ? players.find((p) => !p.isBot && p.role === 'player' && p.connected)?.id
+    : players.find((p) => p.isHost)?.id;
+  const isPlayerReadyOrController = (p: typeof players[number]) =>
+    p.isBot || !!p.ready || p.id === controllerPlayerId;
+  const readyCount = playablePlayers.filter(isPlayerReadyOrController).length;
   const allReady = playableCount > 0 && readyCount === playableCount;
   const isMyReady = !!localPlayer?.ready;
 
@@ -430,22 +436,24 @@ export const LobbyView: React.FC = () => {
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !isMyReady;
-                  if (next) audio.playReadyUp();
-                  updateLocalPlayer({ ready: next });
-                }}
-                className={`btn-stamp px-5 py-2 text-base flex items-center gap-1.5 ${
-                  isMyReady
-                    ? 'bg-[#2e6f56] text-[#faf6ec]'
-                    : 'bg-[#d9a441] text-[#1f2022]'
-                }`}
-              >
-                {isMyReady && <Check className="w-4 h-4" strokeWidth={3} />}
-                <span>{isMyReady ? 'Ready!' : 'Ready Up'}</span>
-              </button>
+              {!canControlLobby && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isMyReady;
+                    if (next) audio.playReadyUp();
+                    updateLocalPlayer({ ready: next });
+                  }}
+                  className={`btn-stamp px-5 py-2 text-base flex items-center gap-1.5 ${
+                    isMyReady
+                      ? 'bg-[#2e6f56] text-[#faf6ec]'
+                      : 'bg-[#d9a441] text-[#1f2022]'
+                  }`}
+                >
+                  {isMyReady && <Check className="w-4 h-4" strokeWidth={3} />}
+                  <span>{isMyReady ? 'Ready!' : 'Ready Up'}</span>
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-dashed border-[#c9bfa9]">
@@ -778,7 +786,7 @@ export const LobbyView: React.FC = () => {
                               <Crown className="w-3 h-3" /> Host
                             </span>
                           )}
-                          {p.role !== 'spectator_tv' && (p.isBot || p.ready) && (
+                          {p.role !== 'spectator_tv' && isPlayerReadyOrController(p) && (
                             <span className="stamp-badge text-[9px] bg-[#2e6f56] text-[#faf6ec] px-1.5 py-0.5 inline-flex items-center gap-0.5">
                               <Check className="w-2.5 h-2.5" strokeWidth={3} />
                               Ready
