@@ -25,6 +25,7 @@ export interface VoteOption {
   id: string; // '__truth__' | bluffAuthorId | 'decoy-<idx>'
   text: string;
   authorId?: string;
+  mergedAuthorIds?: string[]; // Additional players whose similar bluff merged into this option
   isTruth: boolean;
   isDecoy?: boolean;
 }

@@ -9,6 +9,7 @@ import {
   VoteOption
 } from '../../types/sketch';
 import { dealUniquePrompts, getDecoyBluffs } from './sketchPrompts';
+import { areCaptionsTooSimilar } from './fuzzyDedupe';
 
 export function getStepSchedule(mode: SketchMode): SketchStepKind[] {
   switch (mode) {
@@ -176,14 +177,29 @@ export function buildVoteOptions(chain: SketchChain, minOptions = 3): VoteOption
     }
   ];
 
-  const seenTexts = new Set<string>([chain.originPrompt.trim().toLowerCase()]);
+  const takenTexts: string[] = [chain.originPrompt];
 
   Object.entries(chain.bluffs).forEach(([authorId, text]) => {
     const cleaned = text.trim();
     if (!cleaned) return;
-    const key = cleaned.toLowerCase();
-    if (seenTexts.has(key)) return;
-    seenTexts.add(key);
+
+    // Fuzzy-match against truth first — truth always wins so players don't see near-identical duplicates
+    if (areCaptionsTooSimilar(cleaned, chain.originPrompt)) {
+      const truthOpt = options[0];
+      truthOpt.mergedAuthorIds = [...(truthOpt.mergedAuthorIds || []), authorId];
+      return;
+    }
+
+    // Fuzzy-match against already added bluffs — merge similar bluffs into a single option
+    const existingBluff = options.find(
+      (opt) => !opt.isTruth && !opt.isDecoy && areCaptionsTooSimilar(cleaned, opt.text)
+    );
+    if (existingBluff) {
+      existingBluff.mergedAuthorIds = [...(existingBluff.mergedAuthorIds || []), authorId];
+      return;
+    }
+
+    takenTexts.push(cleaned);
     options.push({
       id: authorId,
       text: cleaned,
@@ -193,19 +209,25 @@ export function buildVoteOptions(chain: SketchChain, minOptions = 3): VoteOption
   });
 
   const needed = Math.max(0, minOptions - options.length);
-  const decoys =
+  const rawDecoys =
     chain.decoyBluffs.length >= needed
-      ? chain.decoyBluffs.slice(0, needed)
-      : getDecoyBluffs(chain.category, Array.from(seenTexts), needed);
+      ? chain.decoyBluffs
+      : getDecoyBluffs(chain.category, takenTexts, needed + 5);
 
-  decoys.forEach((text, i) => {
+  let decoyCount = 0;
+  for (const text of rawDecoys) {
+    if (decoyCount >= needed) break;
+    const isDup = takenTexts.some((t) => areCaptionsTooSimilar(text, t));
+    if (isDup) continue;
+    takenTexts.push(text);
     options.push({
-      id: `decoy-${i}`,
+      id: `decoy-${decoyCount}`,
       text,
       isTruth: false,
       isDecoy: true
     });
-  });
+    decoyCount++;
+  }
 
   return shuffle(options);
 }
@@ -227,9 +249,14 @@ export function scoreFinaleVotes(
     if (opt.isTruth) {
       deltas[voterId] = (deltas[voterId] || 0) + 1000;
       foundTruthCount++;
-    } else if (!opt.isDecoy && opt.authorId && opt.authorId !== voterId) {
-      // Fooled by a player's bluff!
-      deltas[opt.authorId] = (deltas[opt.authorId] || 0) + 500;
+    } else if (!opt.isDecoy) {
+      // Credit primary bluff author and any merged authors whose bluff was too similar
+      const owners = [opt.authorId, ...(opt.mergedAuthorIds || [])].filter(
+        (id): id is string => !!id && id !== voterId
+      );
+      owners.forEach((ownerId) => {
+        deltas[ownerId] = (deltas[ownerId] || 0) + 500;
+      });
     }
   });
 

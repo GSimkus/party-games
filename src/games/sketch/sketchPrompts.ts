@@ -9,7 +9,8 @@ export type SketchPromptCategory =
   | 'sci_fi'
   | 'everyday'
   | 'chaos'
-  | 'nature';
+  | 'nature'
+  | 'zany';
 
 export const SKETCH_PROMPTS: SketchPrompt[] = [
   // Animals doing absurd things
@@ -142,7 +143,33 @@ export const SKETCH_PROMPTS: SketchPrompt[] = [
   { text: 'Robot crying oil tears', category: 'chaos' },
   { text: 'Fishbowl riding on a rocket', category: 'chaos' },
   { text: 'Crown balanced on a banana', category: 'chaos' },
-  { text: 'Heart racing a bicycle uphill', category: 'chaos' }
+  { text: 'Heart racing a bicycle uphill', category: 'chaos' },
+
+  // Zany & Varied Sentence Structures (first-person, exclamations, questions, mini-stories)
+  { text: 'A monkey on a unicycle', category: 'zany' },
+  { text: "My dad can't stop sneezing", category: 'zany' },
+  { text: "Help, I'm buried under a pile of bananas!", category: 'zany' },
+  { text: 'Who put a goldfish in my coffee?!', category: 'zany' },
+  { text: 'The microwave is gaining sentience', category: 'zany' },
+  { text: 'I accidentally adopted three raccoons', category: 'zany' },
+  { text: "Don't look now, the toaster is staring", category: 'zany' },
+  { text: 'Local goose steals the mayor’s hat', category: 'zany' },
+  { text: 'My shadow refuses to go to work', category: 'zany' },
+  { text: 'Urgent meeting: who ate the last taco?', category: 'zany' },
+  { text: 'Oops, I shrunk the family car', category: 'zany' },
+  { text: 'That cloud looks suspiciously like a horse', category: 'zany' },
+  { text: 'Grandpa won the breakdance trophy', category: 'zany' },
+  { text: 'Sorry I’m late, a turtle blocked the door', category: 'zany' },
+  { text: 'My umbrella joined a tornado', category: 'zany' },
+  { text: 'Why is the moon wearing sunglasses?', category: 'zany' },
+  { text: 'I think my cactus is mad at me', category: 'zany' },
+  { text: 'Emergency landing on a giant waffle!', category: 'zany' },
+  { text: 'Wait... did that sandwich just blink?', category: 'zany' },
+  { text: 'Mom said no more pet volcanoes', category: 'zany' },
+  { text: 'Breaking news: penguin elected captain', category: 'zany' },
+  { text: 'Never trust a smiling alarm clock', category: 'zany' },
+  { text: 'I lost my keys inside a marshmallow', category: 'zany' },
+  { text: 'The Wi-Fi ghost stole my homework', category: 'zany' }
 ];
 
 export const CHAOS_CAPTIONS = [

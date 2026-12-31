@@ -599,6 +599,10 @@ export const SketchGame: React.FC = () => {
               .map(([vid]) => getPlayer(vid))
               .filter(Boolean);
             const author = opt.authorId ? getPlayer(opt.authorId) : null;
+            const mergedAuthors = (opt.mergedAuthorIds || [])
+              .map((mid) => getPlayer(mid)?.name)
+              .filter(Boolean);
+            const allBluffNames = [author?.name, ...mergedAuthors].filter(Boolean).join(' & ');
 
             return (
               <div
@@ -620,10 +624,12 @@ export const SketchGame: React.FC = () => {
                     }`}
                   >
                     {opt.isTruth
-                      ? 'TRUE PROMPT'
+                      ? mergedAuthors.length > 0
+                        ? `TRUE PROMPT (matched ${mergedAuthors.join(' & ')})`
+                        : 'TRUE PROMPT'
                       : opt.isDecoy
                       ? 'HOUSE DECOY'
-                      : `BLUFF BY ${author?.name || 'PLAYER'}`}
+                      : `BLUFF BY ${allBluffNames || 'PLAYER'}`}
                   </span>
                 </div>
                 <p className="font-display text-2xl font-bold uppercase text-[#1f2022] leading-tight">
