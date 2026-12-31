@@ -6,7 +6,7 @@ export const BRAND = {
   name: 'Simkus Games',
   wordmark: 'SIMKUS GAMES',
   pageTitle: 'Simkus Games — Party Boardgames',
-  tagline: 'Spectrum • Cipher • Sketch • P2P Tabletop',
+  tagline: 'Spectrum • Cipher • Pass the Picture • P2P Tabletop',
   suiteLabel: 'Party Game Suite'
 } as const;
 

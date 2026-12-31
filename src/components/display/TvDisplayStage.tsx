@@ -76,7 +76,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               {isCipher
                 ? 'Cipher Decryption Dossier'
                 : isSketch
-                ? 'Sketchpad Chain & Finale'
+                ? 'Pass the Picture & Doodle-Lie'
                 : 'Spectrum Analog Dial'}
             </p>
           </div>
@@ -322,7 +322,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               <div className="card-print-lg bg-[#faf6ec] px-10 py-10 text-center">
                 <Pencil className="w-12 h-12 mx-auto mb-3 text-[#2b5b6c]" strokeWidth={2} />
                 <h2 className="font-display text-4xl font-extrabold uppercase tracking-wider text-[#1f2022]">
-                  Ready to Play Sketch
+                  Ready to Play Pass the Picture
                 </h2>
                 <p className="font-mono text-xs text-[#5b564b] mt-1">
                   Waiting for the host to deal prompts...

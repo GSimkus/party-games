@@ -16,10 +16,10 @@ A zero-backend, statically hosted multiplayer party game web app running over pe
 - Rotating **Encryptor** gives 3 ordered clues for a secret 3-digit code; teammates decrypt while opponents try to intercept using past clue logs.
 - Manila dossier and Dark Desk themes, plus thumb-friendly mobile folder tabs.
 
-### 3. Sketch *(Tele-Pics chains & Sketchy Bluff)*
-- **Tele-Pics + Bluff** *(default)*: auto-dealt prompt → draw → caption → draw → fake-title bluff → vote → animated chain reveal.
-- **Tele-Pics Classic**: pure pass-and-draw chain reveal.
-- **Sketchy Bluff**: fast one-turn sketch + bluff + vote round.
+### 3. Pass the Picture *(with Doodle-Lie Finale)*
+- **Pass the Picture + Doodle-Lie** *(default)*: auto-dealt prompt → draw → caption → draw → fake-title bluff → vote → animated chain reveal.
+- **Pass the Picture (Classic)**: pure pass-and-draw chain reveal.
+- **Doodle-Lie (Quick Play)**: fast one-turn sketch + bluff + vote round.
 - Canvas supports 7 boardgame-ink colors, 3 pen sizes, Eraser, Undo, Clear, and animated stroke-by-stroke replay.
 
 ---

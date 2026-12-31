@@ -550,11 +550,11 @@ export const LobbyView: React.FC = () => {
             <SketchBoxArt />
 
             <div className="text-center mt-1">
-              <h2 className="font-display text-5xl md:text-6xl font-extrabold leading-none tracking-wider">
-                SKETCH
+              <h2 className="font-display text-4xl md:text-[2.6rem] font-extrabold leading-none tracking-wider">
+                PASS THE PICTURE
               </h2>
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#5b564b] mt-2">
-                Tele-Pics chains &amp; Sketchy bluffs
+                Pass-and-draw chains &amp; Doodle-Lie bluffs
               </p>
             </div>
           </button>
@@ -643,9 +643,9 @@ export const LobbyView: React.FC = () => {
                       }
                       className="input-print px-2 py-1 text-xs font-bold"
                     >
-                      <option value="scribblish_finale">Tele-Pics + Bluff</option>
-                      <option value="scribblish">Tele-Pics Classic</option>
-                      <option value="drawful">Sketchy Bluff</option>
+                      <option value="scribblish_finale">Pass the Picture + Doodle-Lie</option>
+                      <option value="scribblish">Pass the Picture (Classic)</option>
+                      <option value="drawful">Doodle-Lie (Quick Play)</option>
                     </select>
                   </label>
                 )}
@@ -813,7 +813,7 @@ export const LobbyView: React.FC = () => {
                   {roomSettings.gameId === 'spectrum'
                     ? 'Spectrum'
                     : roomSettings.gameId === 'sketch'
-                    ? 'Sketch'
+                    ? 'Pass the Picture'
                     : 'Cipher'}
                 </button>
               ) : (
