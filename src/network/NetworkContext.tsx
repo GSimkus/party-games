@@ -187,7 +187,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [isHost]);
 
-  // Host broadcast helper
+  // Host broadcast helper (also syncs hostStateRef immediately so rapid/batch actions never see stale state)
   const hostBroadcastRoomUpdate = useCallback((
     updatedPlayers: Player[],
     updatedSettings: RoomSettings,
@@ -195,6 +195,12 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     ciphState: CipherGameState | null,
     skState: SketchGameState | null = null
   ) => {
+    hostStateRef.current.players = updatedPlayers;
+    hostStateRef.current.settings = updatedSettings;
+    hostStateRef.current.spectrum = specState;
+    hostStateRef.current.cipher = ciphState;
+    hostStateRef.current.sketch = skState;
+
     peerService.broadcast({
       type: 'ROOM_UPDATE',
       senderId: peerService.getLocalPlayerId(),

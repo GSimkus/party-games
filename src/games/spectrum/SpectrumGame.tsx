@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Crosshair,
+  Dices,
   Lock,
   MessageSquareQuote,
   RefreshCw,
@@ -15,6 +16,7 @@ import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from './RadialDial';
 import { audio } from '../../utils/audioService';
 import { calculateGuesserScore } from './spectrumLogic';
+import { botService } from '../../services/botService';
 
 export const SpectrumGame: React.FC = () => {
   const {
@@ -114,6 +116,50 @@ export const SpectrumGame: React.FC = () => {
       type: 'LOCK_IN_GUESS',
       playerId: localPlayer.id
     });
+  };
+
+  const handleChaosClue = async () => {
+    const result = await botService.generateSpectrumClue(
+      'chaos',
+      { left: currentCard?.left || '', right: currentCard?.right || '' },
+      secretTarget
+    );
+    audio.playLockIn();
+    dispatchSpectrumAction({
+      type: 'SUBMIT_CLUE',
+      clue: result.clue,
+      reasoning: result.reasoning
+    });
+  };
+
+  const handleChaosGuess = (targetPlayerId?: string) => {
+    const pid = targetPlayerId || localPlayer?.id;
+    if (!pid) return;
+    const result = botService.generateChaosGuess();
+    if (pid === localPlayer?.id) {
+      setLocalGuess(result.guess);
+    }
+    audio.playLockIn();
+    dispatchSpectrumAction({
+      type: 'LOCK_IN_GUESS',
+      playerId: pid,
+      guess: result.guess,
+      reasoning: result.reasoning
+    });
+  };
+
+  const handleChaosFillWaitingGuessers = () => {
+    activeGuessers
+      .filter((p) => !guesses[p.id]?.lockedIn)
+      .forEach((p) => {
+        const result = botService.generateChaosGuess();
+        dispatchSpectrumAction({
+          type: 'LOCK_IN_GUESS',
+          playerId: p.id,
+          guess: result.guess,
+          reasoning: result.reasoning
+        });
+      });
   };
 
   const lastRoundScore = roundHistory[0];
@@ -219,7 +265,7 @@ export const SpectrumGame: React.FC = () => {
                   className="input-print w-full px-3.5 py-2 font-mono text-xs text-center"
                 />
 
-                <div className="flex gap-2.5">
+                <div className="flex gap-2.5 flex-wrap">
                   {spectrumState.redrawsUsed < 1 && (
                     <button
                       type="button"
@@ -230,6 +276,15 @@ export const SpectrumGame: React.FC = () => {
                       <span>Redraw</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={handleChaosClue}
+                    className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-3 text-sm flex items-center gap-1.5"
+                    title="Send a random chaos clue immediately"
+                  >
+                    <Dices className="w-4 h-4" />
+                    <span>Answer for me</span>
+                  </button>
                   <button
                     type="submit"
                     disabled={!clueInput.trim()}
@@ -252,6 +307,17 @@ export const SpectrumGame: React.FC = () => {
               <p className="font-mono text-xs text-[#5b564b]">
                 Target is hidden under the visor. Stand by to turn the dial.
               </p>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={handleChaosClue}
+                  className="btn-stamp mt-4 px-4 py-2 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
+                  title="Send a chaos clue for an idle or disconnected clue-giver"
+                >
+                  <Dices className="w-3.5 h-3.5" />
+                  <span>Chaos clue for {clueGiverPlayer?.name || 'giver'}</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -277,14 +343,27 @@ export const SpectrumGame: React.FC = () => {
               />
 
               {isHost && (
-                <button
-                  type="button"
-                  onClick={() => dispatchSpectrumAction({ type: 'TRIGGER_REVEAL' })}
-                  className="btn-stamp bg-[#d9a441] text-[#1f2022] px-6 py-2.5 text-base flex items-center gap-2"
-                >
-                  <Zap className="w-4 h-4" />
-                  <span>Force Reveal Early</span>
-                </button>
+                <div className="flex items-center gap-2.5 flex-wrap justify-center">
+                  {lockedCount < activeGuessers.length && (
+                    <button
+                      type="button"
+                      onClick={handleChaosFillWaitingGuessers}
+                      className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-2.5 text-sm flex items-center gap-1.5"
+                      title="Fill remaining players with chaos guesses"
+                    >
+                      <Dices className="w-4 h-4" />
+                      <span>Chaos-fill waiting</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => dispatchSpectrumAction({ type: 'TRIGGER_REVEAL' })}
+                    className="btn-stamp bg-[#d9a441] text-[#1f2022] px-6 py-2.5 text-base flex items-center gap-2"
+                  >
+                    <Zap className="w-4 h-4" />
+                    <span>Force Reveal Early</span>
+                  </button>
+                </div>
               )}
             </div>
           ) : (
@@ -333,14 +412,25 @@ export const SpectrumGame: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleLockIn}
-                    className="btn-stamp w-full py-3.5 bg-[#c96a42] text-[#fffaf0] text-xl flex items-center justify-center gap-2"
-                  >
-                    <Lock className="w-5 h-5" />
-                    <span>Lock In Guess ({localGuess})</span>
-                  </button>
+                  <div className="w-full flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={handleLockIn}
+                      className="btn-stamp w-full py-3.5 bg-[#c96a42] text-[#fffaf0] text-xl flex items-center justify-center gap-2"
+                    >
+                      <Lock className="w-5 h-5" />
+                      <span>Lock In Guess ({localGuess})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleChaosGuess()}
+                      className="btn-stamp w-full py-2 bg-[#fceae7] text-[#8d2416] text-sm flex items-center justify-center gap-1.5"
+                      title="Submit a random chaos guess for me"
+                    >
+                      <Dices className="w-4 h-4" />
+                      <span>Answer for me</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

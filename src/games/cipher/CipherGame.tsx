@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import {
   ArrowRight,
   Clock,
+  Dices,
   Lock,
   Moon,
   Radio,
@@ -18,6 +19,7 @@ import { useNetwork } from '../../network/NetworkContext';
 import { CipherBoard } from './CipherBoard';
 import { audio } from '../../utils/audioService';
 import { TeamId } from '../../types/cipher';
+import { botService } from '../../services/botService';
 import type { CipherTheme } from '../../App';
 
 interface CipherGameProps {
@@ -118,6 +120,46 @@ export const CipherGame: React.FC<CipherGameProps> = ({
         type: 'SUBMIT_DECRYPT_GUESS',
         guess: guessDigits
       });
+    }
+  };
+
+  const handleChaosClues = async () => {
+    if (!currentTurn) return;
+    const result = await botService.generateCipherClues(
+      'chaos',
+      currentTurn.secretCode,
+      myTeamState.keywords
+    );
+    audio.playLockIn();
+    dispatchCipherAction({
+      type: 'SUBMIT_CLUES',
+      clues: result.clues
+    });
+  };
+
+  const handleChaosGuess = async (isIntercept: boolean) => {
+    if (!currentTurn) return;
+    const result = isIntercept
+      ? await botService.generateCipherInterceptGuess('chaos', currentTurn.clues, {})
+      : await botService.generateCipherDecryptGuess('chaos', currentTurn.clues, myTeamState.keywords);
+    setGuessDigits(result.guess);
+    audio.playLockIn();
+    if (isIntercept) {
+      dispatchCipherAction({ type: 'SUBMIT_INTERCEPT_GUESS', guess: result.guess });
+    } else {
+      dispatchCipherAction({ type: 'SUBMIT_DECRYPT_GUESS', guess: result.guess });
+    }
+  };
+
+  const handleChaosFillMissingGuesses = async () => {
+    if (!currentTurn) return;
+    if (!currentTurn.interceptGuess) {
+      const r = await botService.generateCipherInterceptGuess('chaos', currentTurn.clues, {});
+      dispatchCipherAction({ type: 'SUBMIT_INTERCEPT_GUESS', guess: r.guess });
+    }
+    if (!currentTurn.decryptGuess) {
+      const r = await botService.generateCipherDecryptGuess('chaos', currentTurn.clues, myTeamState.keywords);
+      dispatchCipherAction({ type: 'SUBMIT_DECRYPT_GUESS', guess: r.guess });
     }
   };
 
@@ -327,13 +369,24 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                       })}
                     </div>
 
-                    <button
-                      type="submit"
-                      className="btn-stamp w-full md:w-auto md:self-end px-8 py-3 bg-[#c83e2b] text-[#faf6ec] text-xl inline-flex items-center justify-center gap-2"
-                    >
-                      <Radio className="w-5 h-5" />
-                      <span>Transmit 3 Clues</span>
-                    </button>
+                    <div className="flex items-center gap-2.5 flex-wrap md:self-end">
+                      <button
+                        type="button"
+                        onClick={handleChaosClues}
+                        className="btn-stamp px-4 py-3 bg-[#fceae7] text-[#8d2416] text-sm inline-flex items-center justify-center gap-1.5"
+                        title="Transmit 3 random chaos clues"
+                      >
+                        <Dices className="w-4 h-4" />
+                        <span>Answer for me</span>
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn-stamp flex-1 md:flex-none px-8 py-3 bg-[#c83e2b] text-[#faf6ec] text-xl inline-flex items-center justify-center gap-2"
+                      >
+                        <Radio className="w-5 h-5" />
+                        <span>Transmit 3 Clues</span>
+                      </button>
+                    </div>
                   </form>
                 ) : (
                   <div className="text-center py-8 flex flex-col items-center">
@@ -346,6 +399,17 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                     <p className="font-mono text-xs opacity-70 max-w-md">
                       Review past clue slips above and prepare to decode or intercept the signal.
                     </p>
+                    {isHost && (
+                      <button
+                        type="button"
+                        onClick={handleChaosClues}
+                        className="btn-stamp mt-4 px-4 py-2 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
+                        title="Transmit random chaos clues for an idle or dropped encryptor"
+                      >
+                        <Dices className="w-3.5 h-3.5" />
+                        <span>Chaos clues for {activeEncryptorPlayer?.name || 'encryptor'}</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -415,32 +479,63 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                       ))}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleGuessSubmit(!isMyTeamTurn)}
-                      className={`btn-stamp w-full py-3 text-lg inline-flex items-center justify-center gap-2 ${
-                        isMyTeamTurn
-                          ? 'bg-[#2b5b6c] text-[#faf6ec]'
-                          : 'bg-[#d9a441] text-[#1f2022]'
-                      }`}
-                    >
-                      {isMyTeamTurn ? <Unlock className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
-                      <span>
-                        Lock In {isMyTeamTurn ? 'Decrypt' : 'Intercept'} [{guessDigits.join(' - ')}]
-                      </span>
-                    </button>
+                    <div className="w-full flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleGuessSubmit(!isMyTeamTurn)}
+                        className={`btn-stamp w-full py-3 text-lg inline-flex items-center justify-center gap-2 ${
+                          isMyTeamTurn
+                            ? 'bg-[#2b5b6c] text-[#faf6ec]'
+                            : 'bg-[#d9a441] text-[#1f2022]'
+                        }`}
+                      >
+                        {isMyTeamTurn ? <Unlock className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
+                        <span>
+                          Lock In {isMyTeamTurn ? 'Decrypt' : 'Intercept'} [{guessDigits.join(' - ')}]
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChaosGuess(!isMyTeamTurn)}
+                        className="btn-stamp w-full py-2 bg-[#fceae7] text-[#8d2416] text-sm inline-flex items-center justify-center gap-1.5"
+                        title="Submit a random 3-digit guess for me"
+                      >
+                        <Dices className="w-4 h-4" />
+                        <span>Answer for me</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 
                 {!isEncryptor && myGuessAlreadyLocked && (
-                  <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs">
-                    <strong>Guess logged.</strong> Waiting for the other team to submit...
+                  <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2.5">
+                    <span><strong>Guess logged.</strong> Waiting for the other team to submit...</span>
+                    {isHost && (
+                      <button
+                        type="button"
+                        onClick={handleChaosFillMissingGuesses}
+                        className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-[11px] inline-flex items-center gap-1.5"
+                      >
+                        <Dices className="w-3.5 h-3.5" />
+                        <span>Chaos-fill waiting</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
                 {isEncryptor && (
-                  <div className="font-mono text-xs opacity-70 text-center py-2">
-                    Teammates and opponents are decoding your signal. Stand by...
+                  <div className="font-mono text-xs opacity-70 text-center py-2 flex flex-col items-center gap-2.5">
+                    <span>Teammates and opponents are decoding your signal. Stand by...</span>
+                    {isHost && (!currentTurn.interceptGuess || !currentTurn.decryptGuess) && (
+                      <button
+                        type="button"
+                        onClick={handleChaosFillMissingGuesses}
+                        className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-[11px] inline-flex items-center gap-1.5"
+                      >
+                        <Dices className="w-3.5 h-3.5" />
+                        <span>Chaos-fill waiting</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
