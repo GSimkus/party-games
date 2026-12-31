@@ -1,11 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
+import {
+  ArrowRight,
+  Clock,
+  Lock,
+  Moon,
+  Radio,
+  RotateCcw,
+  ShieldCheck,
+  ShieldOff,
+  Sun,
+  Trophy,
+  Unlock,
+  Zap
+} from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { CipherBoard } from './CipherBoard';
 import { audio } from '../../utils/audioService';
 import { TeamId } from '../../types/cipher';
+import type { CipherTheme } from '../../App';
 
-export const CipherGame: React.FC = () => {
+interface CipherGameProps {
+  cipherTheme?: CipherTheme;
+  onToggleTheme?: () => void;
+}
+
+export const CipherGame: React.FC<CipherGameProps> = ({
+  cipherTheme = 'manila',
+  onToggleTheme
+}) => {
   const {
     cipherState,
     localPlayer,
@@ -51,15 +74,16 @@ export const CipherGame: React.FC = () => {
       confetti({
         particleCount: 100,
         spread: 70,
-        origin: { y: 0.6 }
+        origin: { y: 0.6 },
+        colors: ['#c83e2b', '#d9a441', '#2b5b6c', '#f3ede0']
       });
     }
   }, [phase, winner]);
 
   if (!cipherState) {
     return (
-      <div className="flex flex-col items-center justify-center p-8 text-slate-400">
-        <p>Initializing Cipher Game...</p>
+      <div className="flex flex-col items-center justify-center p-10 font-mono text-sm opacity-70">
+        <p>Preparing Cipher dossier...</p>
       </div>
     );
   }
@@ -104,29 +128,58 @@ export const CipherGame: React.FC = () => {
     });
   };
 
+  const myGuessAlreadyLocked = currentTurn
+    ? isMyTeamTurn
+      ? currentTurn.decryptGuess !== undefined
+      : currentTurn.interceptGuess !== undefined
+    : false;
+
   return (
-    <div className="flex flex-col items-center w-full max-w-5xl mx-auto px-4 py-6">
-      {/* Game Status Header */}
-      <div className="w-full flex items-center justify-between mb-4 bg-slate-900/60 backdrop-blur px-4 py-2.5 rounded-xl border border-slate-800">
-        <div className="flex items-center gap-3">
-          <span className="text-xs uppercase tracking-wider font-bold text-amber-400 bg-amber-950/60 px-2.5 py-0.5 rounded border border-amber-800">
-            Round {roundNumber}
+    <div className="flex flex-col items-center w-full max-w-6xl mx-auto px-4 py-5 md:py-7 gap-6">
+      {/* Dossier Status Header */}
+      <div className="c-card w-full px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="font-display text-3xl md:text-4xl font-extrabold leading-none tracking-wider">
+            CIPHER
+          </h1>
+          <span className="stamp-round text-[11px] px-2.5 py-0.5">
+            ROUND {String(roundNumber).padStart(2, '0')}
           </span>
-          <span className="text-xs text-slate-300">
-            Active Turn:{' '}
-            <strong className="text-white uppercase font-bold">
-              {activeTeamTurn} Team
-            </strong>{' '}
-            (Encryptor: {activeEncryptorPlayer?.name || 'Assigned'})
+          <span className="font-mono text-xs uppercase tracking-wider opacity-75">
+            <strong>{activeTeamTurn}</strong> team transmitting &bull; Encryptor:{' '}
+            <strong>{activeEncryptorPlayer?.name || 'Assigned'}</strong>
           </span>
         </div>
-        <div className="text-xs text-slate-400">
-          Your Team: <strong className="text-white uppercase font-bold">{myTeam}</strong>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="stamp-badge text-[10px] px-2 py-1 border-[1.5px] border-current">
+            YOUR TEAM: {myTeam}
+          </span>
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="font-mono text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded border-2 border-current inline-flex items-center gap-1.5 hover:opacity-80 transition"
+              title="Toggle Cipher dossier theme"
+            >
+              {cipherTheme === 'manila' ? (
+                <>
+                  <Moon className="w-3.5 h-3.5" />
+                  <span>Dark Desk</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="w-3.5 h-3.5" />
+                  <span>Manila</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Side-by-Side Team Boards */}
-      <div className="w-full flex flex-col md:flex-row gap-4 mb-6">
+      {/* Side-by-Side Team Dossier Folders */}
+      <div className="w-full flex flex-col lg:flex-row gap-5">
         <CipherBoard
           team="white"
           teamName="White Team"
@@ -145,344 +198,363 @@ export const CipherGame: React.FC = () => {
 
       {/* Game Over Banner */}
       {phase === 'GAME_OVER' && (
-        <div className="w-full max-w-lg bg-gradient-to-r from-amber-900/80 to-slate-900 border-2 border-amber-500 p-6 rounded-2xl text-center shadow-2xl animate-fade-in my-4">
-          <div className="text-4xl mb-2">🏆</div>
-          <h2 className="text-2xl font-black text-amber-300 uppercase tracking-wide">
-            {winner === 'tie' ? 'Game Tied!' : `${winner} Team Wins!`}
+        <div className="c-card w-full max-w-lg p-6 text-center animate-fade-in">
+          <div className="w-14 h-14 mx-auto mb-3 rounded-full bg-[#d9a441] border-2 border-[#1f2022] shadow-[2px_2px_0_#1f2022] flex items-center justify-center">
+            <Trophy className="w-7 h-7 text-[#1f2022]" strokeWidth={2.4} />
+          </div>
+          <h2 className="font-display text-4xl font-extrabold uppercase tracking-wider">
+            {winner === 'tie' ? 'Deadlock — Tie!' : `${winner} Team Wins`}
           </h2>
-          <p className="text-slate-200 text-sm mt-1">{winReason}</p>
+          <p className="font-mono text-xs opacity-75 mt-1">{winReason}</p>
           {isHost && (
             <button
               type="button"
               onClick={() => dispatchCipherAction({ type: 'RESET_CIPHER' })}
-              className="mt-5 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg transition"
+              className="btn-stamp mt-5 px-6 py-2.5 bg-[#d9a441] text-[#1f2022] text-lg inline-flex items-center gap-2"
             >
-              Play Again ↺
+              <RotateCcw className="w-4 h-4" />
+              <span>Play Again</span>
             </button>
           )}
         </div>
       )}
 
-      {/* Active Phase Interaction Panel */}
+      {/* Active Phase Interaction Folder */}
       {phase !== 'GAME_OVER' && (
-        <div className="w-full max-w-xl bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl">
-          {/* Phase 1: Encrypting */}
-          {phase === 'ENCRYPTING' && (
-            <div>
-              {isEncryptor ? (
-                <form onSubmit={handleCluesSubmit} className="flex flex-col items-center">
-                  <div className="w-full bg-slate-950/80 border border-indigo-700/60 rounded-2xl p-4 mb-4 shadow-lg">
-                    <div className="text-xs uppercase tracking-wider text-indigo-400 font-bold text-center mb-2.5">
-                      🔐 Your Secret Code: <span className="font-mono text-white text-base font-black tracking-widest ml-1">{currentTurn?.secretCode.join(' - ')}</span>
+        <div className="w-full max-w-3xl flex flex-col">
+          <div className="c-tab self-start px-3.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider -mb-[2px] relative z-10">
+            {phase === 'ENCRYPTING' && 'TRANSMIT CLUES // SECRET CODE ASSIGNMENT'}
+            {(phase === 'INTERCEPTING' || phase === 'DECRYPTING') && 'INCOMING TRANSMISSION // CODE ENTRY'}
+            {phase === 'ROUND_REVEAL' && 'DECLASSIFIED // ROUND OUTCOME'}
+          </div>
+
+          <div className="c-card rounded-tl-none p-5 md:p-6">
+            {/* Phase 1: Encrypting */}
+            {phase === 'ENCRYPTING' && (
+              <div>
+                {isEncryptor ? (
+                  <form onSubmit={handleCluesSubmit} className="flex flex-col gap-5">
+                    <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-dashed border-current/25">
+                      <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider">
+                        <Lock className="w-4 h-4 text-[#c83e2b]" />
+                        <span>Your Secret Code:</span>
+                        <strong className="text-base tracking-widest px-2 py-0.5 rounded bg-[#1f2022] text-[#faf6ec]">
+                          {currentTurn?.secretCode.join(' - ')}
+                        </strong>
+                      </div>
+                      <span className="font-mono text-[10px] uppercase opacity-65">
+                        1–2 word clue per target keyword, in exact order
+                      </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       {currentTurn?.secretCode.map((digit, idx) => {
-                        const word = myTeamState.keywords[digit as 1 | 2 | 3 | 4] || `Keyword #${digit}`;
+                        const targetWord =
+                          myTeamState.keywords[digit as 1 | 2 | 3 | 4] || `Word #${digit}`;
                         return (
-                          <div key={idx} className="bg-slate-900 border border-indigo-900/60 rounded-xl p-2.5 shadow-sm">
-                            <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                              Clue {idx + 1} (Slot #{digit})
-                            </span>
-                            <span className="text-sm md:text-base font-bold text-amber-300 block truncate">
-                              {word}
-                            </span>
+                          <div key={idx} className="c-slot p-3 flex flex-col gap-2">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-mono text-2xl font-bold leading-none">
+                                [{digit}]
+                              </span>
+                              <span className="font-display text-xl font-extrabold uppercase tracking-wide text-[#c83e2b] truncate">
+                                {targetWord}
+                              </span>
+                            </div>
+                            <label className="font-mono text-[10px] uppercase tracking-wider opacity-65">
+                              Clue {idx + 1}
+                            </label>
+                            <input
+                              type="text"
+                              placeholder={`Clue for "${targetWord}"`}
+                              value={clueInputs[idx]}
+                              onChange={(e) => {
+                                const copy: [string, string, string] = [...clueInputs];
+                                copy[idx] = e.target.value;
+                                setClueInputs(copy);
+                              }}
+                              className="input-print w-full px-3 py-2 font-mono text-sm font-semibold"
+                              required
+                            />
                           </div>
                         );
                       })}
                     </div>
-                  </div>
 
-                  <p className="text-xs text-slate-400 text-center mb-4">
-                    Enter a distinct 1–2 word clue for each target keyword in the exact order of your code!
-                  </p>
-
-                  <div className="w-full flex flex-col gap-3 mb-5">
-                    {currentTurn?.secretCode.map((digit, idx) => {
-                      const targetWord = myTeamState.keywords[digit as 1 | 2 | 3 | 4] || `Word #${digit}`;
-                      return (
-                        <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
-                          <div className="flex items-center gap-2.5 sm:w-48 shrink-0">
-                            <span className="w-8 h-8 rounded-lg bg-indigo-900/90 text-white font-mono font-black flex items-center justify-center text-sm border border-indigo-600 shrink-0">
-                              {digit}
-                            </span>
-                            <div className="flex flex-col min-w-0">
-                              <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Keyword #{digit}</span>
-                              <span className="text-sm font-bold text-amber-300 truncate">{targetWord}</span>
-                            </div>
-                          </div>
-                          <input
-                            type="text"
-                            placeholder={`Give a clue for "${targetWord}"...`}
-                            value={clueInputs[idx]}
-                            onChange={(e) => {
-                              const copy: [string, string, string] = [...clueInputs];
-                              copy[idx] = e.target.value;
-                              setClueInputs(copy);
-                            }}
-                            className="flex-1 bg-slate-900 border border-slate-700 focus:border-indigo-400 rounded-xl px-3 py-2 text-sm text-white outline-none"
-                            required
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-base shadow-lg shadow-indigo-600/30 transition active:scale-98"
-                  >
-                    Transmit 3 Clues 📡
-                  </button>
-                </form>
-              ) : (
-                <div className="text-center py-6">
-                  <div className="text-3xl animate-bounce mb-2">⏳</div>
-                  <h3 className="text-lg font-bold text-white mb-1">
-                    {activeEncryptorPlayer?.name || 'Encryptor'} is composing clues...
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Keep an eye on your journal slots and prepare your interception!
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Phase 2: Guessing / Intercepting / Decrypting */}
-          {(phase === 'INTERCEPTING' || phase === 'DECRYPTING') && currentTurn && (
-            <div className="flex flex-col items-center">
-              {/* Broadcast Clues */}
-              <div className="w-full bg-slate-950 border border-indigo-900/60 rounded-xl p-4 mb-5 text-center">
-                <span className="text-[11px] uppercase tracking-wider text-indigo-400 font-semibold block mb-2">
-                  Transmitted Clues for {activeTeamTurn} Team
-                </span>
-                <div className="flex justify-center gap-3">
-                  {currentTurn.clues.map((c, i) => (
-                    <span
-                      key={i}
-                      className="px-3 py-1.5 bg-slate-800 text-white font-bold rounded-lg border border-slate-700 shadow-sm text-sm"
+                    <button
+                      type="submit"
+                      className="btn-stamp w-full md:w-auto md:self-end px-8 py-3 bg-[#c83e2b] text-[#faf6ec] text-xl inline-flex items-center justify-center gap-2"
                     >
-                      "{c}"
-                    </span>
-                  ))}
-                </div>
+                      <Radio className="w-5 h-5" />
+                      <span>Transmit 3 Clues</span>
+                    </button>
+                  </form>
+                ) : (
+                  <div className="text-center py-8 flex flex-col items-center">
+                    <div className="w-12 h-12 rounded-full border-2 border-current flex items-center justify-center mb-3 animate-pulse">
+                      <Clock className="w-6 h-6" />
+                    </div>
+                    <h3 className="font-display text-3xl font-extrabold uppercase tracking-wide mb-1">
+                      {activeEncryptorPlayer?.name || 'Encryptor'} is composing clues
+                    </h3>
+                    <p className="font-mono text-xs opacity-70 max-w-md">
+                      Review past clue slips above and prepare to decode or intercept the signal.
+                    </p>
+                  </div>
+                )}
               </div>
+            )}
 
-              {/* Guess Inputs (Choose 3 digits from 1-4) */}
-              {!isEncryptor && (
-                <div className="w-full flex flex-col items-center">
-                  <h4 className="text-xs uppercase tracking-wider font-bold text-slate-300 mb-3">
-                    {isMyTeamTurn ? 'Decrypt Your Teammate’s Code' : 'Intercept Opponent Code ⚡'}
-                  </h4>
-
-                  <div className="flex items-center gap-3 mb-5">
-                    {[0, 1, 2].map((idx) => (
-                      <select
-                        key={idx}
-                        value={guessDigits[idx]}
-                        onChange={(e) => {
-                          const copy: [number, number, number] = [...guessDigits];
-                          copy[idx] = parseInt(e.target.value, 10);
-                          setGuessDigits(copy);
-                        }}
-                        className="w-14 h-12 bg-slate-950 border-2 border-indigo-600 rounded-xl text-center font-mono font-black text-xl text-white outline-none cursor-pointer"
-                      >
-                        {[1, 2, 3, 4].map((num) => (
-                          <option key={num} value={num}>
-                            {num}
-                          </option>
-                        ))}
-                      </select>
+            {/* Phase 2: Guessing / Intercepting / Decrypting */}
+            {(phase === 'INTERCEPTING' || phase === 'DECRYPTING') && currentTurn && (
+              <div className="flex flex-col items-center gap-5">
+                {/* Transmitted Clue Slips */}
+                <div className="w-full text-center">
+                  <span className="font-mono text-[10px] uppercase tracking-widest opacity-70 block mb-2.5">
+                    Transmitted Clues for <strong>{activeTeamTurn}</strong> Team
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto">
+                    {currentTurn.clues.map((c, i) => (
+                      <div key={i} className="c-clue-slip px-3 py-2.5 text-center">
+                        <span className="font-mono text-[9px] uppercase tracking-widest opacity-55 block">
+                          Signal 0{i + 1}
+                        </span>
+                        <span className="font-mono text-base font-bold uppercase">
+                          &ldquo;{c}&rdquo;
+                        </span>
+                      </div>
                     ))}
                   </div>
+                </div>
 
+                {/* Guess Entry */}
+                {!isEncryptor && !myGuessAlreadyLocked && (
+                  <div className="w-full max-w-md flex flex-col items-center gap-4 pt-3 border-t border-dashed border-current/25">
+                    <h4 className="font-display text-2xl font-extrabold uppercase tracking-wide flex items-center gap-2">
+                      {isMyTeamTurn ? (
+                        <>
+                          <Unlock className="w-5 h-5 text-[#2b5b6c]" />
+                          <span>Decrypt Your Team&rsquo;s Code</span>
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="w-5 h-5 text-[#c83e2b]" />
+                          <span>Intercept Opponent Code</span>
+                        </>
+                      )}
+                    </h4>
+
+                    <div className="flex items-center gap-3">
+                      {[0, 1, 2].map((idx) => (
+                        <div key={idx} className="flex flex-col items-center gap-1">
+                          <span className="font-mono text-[9px] uppercase opacity-60">
+                            Clue 0{idx + 1}
+                          </span>
+                          <select
+                            value={guessDigits[idx]}
+                            onChange={(e) => {
+                              const copy: [number, number, number] = [...guessDigits];
+                              copy[idx] = parseInt(e.target.value, 10);
+                              setGuessDigits(copy);
+                            }}
+                            className="input-print w-16 h-12 text-center font-mono font-bold text-xl cursor-pointer"
+                          >
+                            {[1, 2, 3, 4].map((num) => (
+                              <option key={num} value={num}>
+                                {num}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleGuessSubmit(!isMyTeamTurn)}
+                      className={`btn-stamp w-full py-3 text-lg inline-flex items-center justify-center gap-2 ${
+                        isMyTeamTurn
+                          ? 'bg-[#2b5b6c] text-[#faf6ec]'
+                          : 'bg-[#d9a441] text-[#1f2022]'
+                      }`}
+                    >
+                      {isMyTeamTurn ? <Unlock className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
+                      <span>
+                        Lock In {isMyTeamTurn ? 'Decrypt' : 'Intercept'} [{guessDigits.join(' - ')}]
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {!isEncryptor && myGuessAlreadyLocked && (
+                  <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs">
+                    <strong>Guess logged.</strong> Waiting for the other team to submit...
+                  </div>
+                )}
+
+                {isEncryptor && (
+                  <div className="font-mono text-xs opacity-70 text-center py-2">
+                    Teammates and opponents are decoding your signal. Stand by...
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Phase 3: Round Reveal */}
+            {phase === 'ROUND_REVEAL' && currentTurn && (
+              <div className="flex flex-col items-center gap-4 animate-fade-in">
+                <div className="text-center">
+                  <span className="font-mono text-[10px] uppercase tracking-widest opacity-65 block mb-1">
+                    True Secret Code
+                  </span>
+                  <div className="font-mono text-4xl font-bold tracking-[0.2em] px-4 py-1.5 rounded bg-[#1f2022] text-[#faf6ec] inline-block">
+                    {currentTurn.secretCode.join('-')}
+                  </div>
+                </div>
+
+                <div className="w-full max-w-lg flex flex-col gap-2.5">
+                  <div className="c-slot px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs uppercase font-semibold">
+                      Opponent Intercept
+                    </span>
+                    {currentTurn.interceptSuccess ? (
+                      <span className="stamp-badge text-[11px] bg-[#c83e2b] text-white px-2.5 py-1 inline-flex items-center gap-1">
+                        <Zap className="w-3.5 h-3.5" />
+                        INTERCEPTED (+1)
+                      </span>
+                    ) : (
+                      <span className="stamp-badge text-[11px] bg-[#ede5d4] text-[#1f2022] border border-[#1f2022] px-2.5 py-1 inline-flex items-center gap-1">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        MISSED
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="c-slot px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs uppercase font-semibold">
+                      Teammate Decrypt
+                    </span>
+                    {currentTurn.decryptSuccess ? (
+                      <span className="stamp-badge text-[11px] bg-[#2b5b6c] text-white px-2.5 py-1 inline-flex items-center gap-1">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        DECRYPTED
+                      </span>
+                    ) : (
+                      <span className="stamp-badge text-[11px] bg-[#d9a441] text-[#1f2022] border border-[#1f2022] px-2.5 py-1 inline-flex items-center gap-1">
+                        <ShieldOff className="w-3.5 h-3.5" />
+                        MISCOMM (+1)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {isHost && (
                   <button
                     type="button"
-                    onClick={() => handleGuessSubmit(!isMyTeamTurn)}
-                    className={`w-full py-3 rounded-xl font-bold text-sm shadow-lg active:scale-98 transition text-white ${
-                      isMyTeamTurn
-                        ? 'bg-emerald-600 hover:bg-emerald-500'
-                        : 'bg-amber-600 hover:bg-amber-500'
-                    }`}
+                    onClick={() => dispatchCipherAction({ type: 'NEXT_CIPHER_ROUND' })}
+                    className="btn-stamp w-full max-w-lg py-3 bg-[#d9a441] text-[#1f2022] text-xl inline-flex items-center justify-center gap-2"
                   >
-                    {isMyTeamTurn
-                      ? `Lock In Decryption Guess [${guessDigits.join(' - ')}] 🔓`
-                      : `Lock In Interception Guess [${guessDigits.join(' - ')}] ⚡`}
+                    <span>Next Round</span>
+                    <ArrowRight className="w-5 h-5" />
                   </button>
-                </div>
-              )}
-
-              {isEncryptor && (
-                <div className="text-center py-4 text-slate-400 text-xs">
-                  Your teammates and opponents are currently deducing your code. Stand by!
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Phase 3: Round Reveal */}
-          {phase === 'ROUND_REVEAL' && currentTurn && (
-            <div className="flex flex-col items-center text-center animate-fade-in">
-              <span className="text-xs uppercase tracking-widest text-slate-400 font-bold block mb-1">
-                True Code Revealed
-              </span>
-              <div className="text-3xl font-mono font-black text-indigo-400 tracking-widest mb-4">
-                {currentTurn.secretCode.join(' - ')}
+                )}
               </div>
-
-              <div className="w-full flex flex-col gap-2 mb-5">
-                {/* Interception Outcome */}
-                <div
-                  className={`p-3 rounded-xl border flex items-center justify-between ${
-                    currentTurn.interceptSuccess
-                      ? 'bg-amber-950/70 border-amber-500 text-amber-300'
-                      : 'bg-slate-950/40 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  <span className="text-xs font-semibold">Opponent Intercept:</span>
-                  <span className="text-sm font-bold">
-                    {currentTurn.interceptSuccess
-                      ? '⚡ SUCCESS (+1 Interception Token)'
-                      : 'FAILED'}
-                  </span>
-                </div>
-
-                {/* Decrypt Outcome */}
-                <div
-                  className={`p-3 rounded-xl border flex items-center justify-between ${
-                    !currentTurn.decryptSuccess
-                      ? 'bg-rose-950/70 border-rose-500 text-rose-300'
-                      : 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                  }`}
-                >
-                  <span className="text-xs font-semibold">Teammate Decrypt:</span>
-                  <span className="text-sm font-bold">
-                    {!currentTurn.decryptSuccess
-                      ? '❌ MISCOMMUNICATION (+1 Penalty Token)'
-                      : '✓ SUCCESS'}
-                  </span>
-                </div>
-              </div>
-
-              {isHost && (
-                <button
-                  type="button"
-                  onClick={() => dispatchCipherAction({ type: 'NEXT_CIPHER_ROUND' })}
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg active:scale-98 transition"
-                >
-                  Next Round ➔
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
-      {/* Transmission Log / Round History */}
+      {/* Transmission Log / Intercept Archive */}
       {history && history.length > 0 && (
-        <div className="w-full max-w-4xl mt-8 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-xl">
-          <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-800">
-            <h3 className="text-sm uppercase tracking-wider font-bold text-slate-300 flex items-center gap-2">
-              <span>📜 Transmission & Interception History</span>
-              <span className="text-xs font-normal text-slate-400 bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-700">
-                {history.length} {history.length === 1 ? 'Turn Recorded' : 'Turns Recorded'}
-              </span>
-            </h3>
+        <div className="w-full flex flex-col">
+          <div className="c-tab self-start px-3.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider -mb-[2px] relative z-10 flex items-center gap-2">
+            <span>TRANSMISSION LOG // INTERCEPT ARCHIVE</span>
+            <span className="opacity-60">({history.length})</span>
           </div>
 
-          <div className="flex flex-col gap-3">
-            {history.map((turn, idx) => {
-              const turnEncryptor = players.find(p => p.id === turn.encryptorId);
-              const isTurnWhite = turn.team === 'white';
-              const teamLabel = isTurnWhite ? 'White Team' : 'Black Team';
-              const opposingLabel = isTurnWhite ? 'Black Team' : 'White Team';
-              const codeDisplay = turn.secretCode.join(' - ');
-
-              return (
-                <div
-                  key={idx}
-                  className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs shadow-sm"
-                >
-                  {/* Left: Turn info & transmitted clues */}
-                  <div className="flex flex-col gap-1.5 min-w-[240px]">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`font-bold uppercase text-[10px] px-2 py-0.5 rounded border ${
-                          isTurnWhite
-                            ? 'bg-slate-800 text-slate-200 border-slate-600'
-                            : 'bg-zinc-900 text-amber-300 border-amber-800'
-                        }`}
-                      >
-                        {teamLabel} Transmission
-                      </span>
-                      <span className="text-slate-400 text-[11px]">
-                        (Encryptor: {turnEncryptor?.name || 'Assigned'})
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                      {turn.clues.map((clue, cIdx) => (
-                        <span
-                          key={cIdx}
-                          className="bg-slate-900 text-slate-200 font-medium px-2 py-1 rounded border border-slate-700/80 flex items-center gap-1"
-                        >
-                          <span className="text-[10px] font-mono font-bold text-indigo-400">
-                            #{turn.secretCode[cIdx]}:
-                          </span>
-                          <span>"{clue}"</span>
+          <div className="c-card rounded-tl-none overflow-x-auto">
+            <table className="w-full border-collapse font-mono text-xs min-w-[680px]">
+              <thead>
+                <tr className="border-b-2 border-current/25 text-[10px] uppercase tracking-widest opacity-65">
+                  <th className="py-2.5 px-3 text-left">Turn</th>
+                  <th className="py-2.5 px-3 text-left">Team</th>
+                  <th className="py-2.5 px-3 text-left">Code</th>
+                  <th className="py-2.5 px-3 text-left">Clues</th>
+                  <th className="py-2.5 px-3 text-left">Decrypt</th>
+                  <th className="py-2.5 px-3 text-left">Intercept</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((turn, idx) => {
+                  const turnEncryptor = players.find(p => p.id === turn.encryptorId);
+                  const turnNumber = history.length - idx;
+                  return (
+                    <tr
+                      key={idx}
+                      className="border-b border-dashed border-current/20 last:border-b-0"
+                    >
+                      <td className="py-2.5 px-3 font-bold opacity-70">
+                        #{String(turnNumber).padStart(2, '0')}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="font-bold uppercase">{turn.team}</span>
+                        <span className="block text-[10px] opacity-60">
+                          {turnEncryptor?.name || 'Assigned'}
                         </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Middle / Right: Code, Decrypt Guess & Intercept Guess Badges */}
-                  <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                    {/* Secret Code */}
-                    <div className="bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-800 flex items-center gap-1.5">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold">Code:</span>
-                      <span className="font-mono font-black text-amber-300">{codeDisplay}</span>
-                    </div>
-
-                    {/* Teammate Decrypt Guess */}
-                    <div
-                      className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 ${
-                        turn.decryptSuccess
-                          ? 'bg-emerald-950/50 border-emerald-800 text-emerald-300'
-                          : 'bg-rose-950/60 border-rose-800 text-rose-300'
-                      }`}
-                      title={turn.decryptSuccess ? 'Teammate correctly decrypted code' : 'Teammate guessed incorrectly (Miscommunication)'}
-                    >
-                      <span className="font-semibold text-[10px]">
-                        {teamLabel} Decrypt:
-                      </span>
-                      <span className="font-mono font-bold">
-                        {turn.decryptGuess ? turn.decryptGuess.join(' - ') : '—'}
-                      </span>
-                      <span>{turn.decryptSuccess ? '✅ Decrypted' : '❌ Miscommunication'}</span>
-                    </div>
-
-                    {/* Opponent Intercept Guess */}
-                    <div
-                      className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 ${
-                        turn.interceptSuccess
-                          ? 'bg-amber-950/60 border-amber-600 text-amber-300 shadow-sm shadow-amber-500/20'
-                          : 'bg-slate-900 border-slate-800 text-slate-400'
-                      }`}
-                      title={turn.interceptSuccess ? 'Opponent intercepted your code!' : 'Opponent failed to intercept'}
-                    >
-                      <span className="font-semibold text-[10px]">
-                        {opposingLabel} Intercept:
-                      </span>
-                      <span className="font-mono font-bold">
-                        {turn.interceptGuess ? turn.interceptGuess.join(' - ') : '—'}
-                      </span>
-                      <span>{turn.interceptSuccess ? '⚡ Intercepted!' : '🛡️ Missed'}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                      </td>
+                      <td className="py-2.5 px-3 font-bold tracking-wider">
+                        {turn.secretCode.join('-')}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {turn.clues.map((clue, cIdx) => (
+                            <span
+                              key={cIdx}
+                              className="c-clue-slip px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+                              style={{ transform: 'none' }}
+                            >
+                              #{turn.secretCode[cIdx]}: {clue}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="opacity-75">
+                            {turn.decryptGuess ? turn.decryptGuess.join('-') : '—'}
+                          </span>
+                          <span
+                            className={`stamp-badge text-[9px] px-1.5 py-0.5 ${
+                              turn.decryptSuccess
+                                ? 'bg-[#2b5b6c] text-white'
+                                : 'bg-[#d9a441] text-[#1f2022] border border-[#1f2022]'
+                            }`}
+                          >
+                            {turn.decryptSuccess ? 'DECRYPTED' : 'MISCOMM'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="opacity-75">
+                            {turn.interceptGuess ? turn.interceptGuess.join('-') : '—'}
+                          </span>
+                          {turn.interceptSuccess ? (
+                            <span className="stamp-badge text-[9px] px-1.5 py-0.5 bg-[#c83e2b] text-white">
+                              INTERCEPTED
+                            </span>
+                          ) : (
+                            <span className="stamp-badge text-[9px] px-1.5 py-0.5 opacity-60 border border-current/40">
+                              MISSED
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

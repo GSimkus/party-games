@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { ArrowLeft, LogOut, Radio, Gauge } from 'lucide-react';
 import { NetworkProvider, useNetwork } from './network/NetworkContext';
 import { LobbyView } from './components/lobby/LobbyView';
 import { TvDisplayStage } from './components/display/TvDisplayStage';
 import { SpectrumGame } from './games/spectrum/SpectrumGame';
 import { CipherGame } from './games/cipher/CipherGame';
+
+export type CipherTheme = 'manila' | 'dark';
 
 const GameRouter: React.FC = () => {
   const {
@@ -16,46 +19,77 @@ const GameRouter: React.FC = () => {
     returnToLobby
   } = useNetwork();
 
+  const [cipherTheme, setCipherTheme] = useState<CipherTheme>(() => {
+    return localStorage.getItem('bw_cipher_theme') === 'dark' ? 'dark' : 'manila';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('bw_cipher_theme', cipherTheme);
+  }, [cipherTheme]);
+
   // If in TV / Spectator mode, always render the public TV stage
   if (localPlayer?.role === 'spectator_tv') {
-    return <TvDisplayStage />;
+    return <TvDisplayStage cipherTheme={cipherTheme} />;
   }
 
-  // If inside an active game
   const isPlayingSpectrum = !!spectrumState;
   const isPlayingCipher = !!cipherState;
 
   if (isPlayingSpectrum || isPlayingCipher) {
+    const surfaceClass = isPlayingSpectrum
+      ? 'tex-felt text-[#f6efe1]'
+      : cipherTheme === 'dark'
+      ? 'tex-dossier-dark cipher-theme cipher-dark'
+      : 'tex-paper cipher-theme';
+
+    const headerClass = isPlayingSpectrum
+      ? 'bg-[#f6efe1] text-[#1f2022] border-b-2 border-[#2b231b] shadow-sm'
+      : cipherTheme === 'dark'
+      ? 'bg-[#181917] text-[#f3ede0] border-b-2 border-[#d9d0bd]/40'
+      : 'bg-[#e7decb] text-[#1f2022] border-b-2 border-[#1f2022]';
+
     return (
-      <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
-        {/* Navigation Bar for In-Game */}
-        <header className="w-full flex items-center justify-between px-4 py-2 bg-slate-900/80 border-b border-slate-800 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🧠</span>
-            <span className="font-mono font-bold text-indigo-400">{roomCode}</span>
-            <span className="text-slate-500">•</span>
-            <span className="text-slate-300 font-semibold">
+      <div className={`min-h-screen flex flex-col transition-colors duration-200 ${surfaceClass}`}>
+        {/* Top Game Navigation Rail */}
+        <header className={`w-full flex items-center justify-between px-4 py-2.5 text-xs ${headerClass}`}>
+          <div className="flex items-center gap-2.5">
+            {isPlayingSpectrum ? (
+              <Gauge className="w-4 h-4 text-[#c96a42] shrink-0" strokeWidth={2.5} />
+            ) : (
+              <Radio className="w-4 h-4 text-[#c83e2b] shrink-0" strokeWidth={2.5} />
+            )}
+            <span className="font-display text-lg font-extrabold tracking-wider leading-none">
+              BRAINWAVE
+            </span>
+            <span className="opacity-35">/</span>
+            <span className="font-mono font-bold tracking-wider px-2 py-0.5 rounded border border-current/25 text-[11px]">
+              {roomCode}
+            </span>
+            <span className="hidden sm:inline font-mono uppercase tracking-wider text-[11px] opacity-75">
               {isPlayingSpectrum ? 'Spectrum' : 'Cipher'}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {isHost && (
               <button
                 type="button"
                 onClick={returnToLobby}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
+                className="btn-stamp bg-[#faf6ec] text-[#1f2022] px-2.5 py-1 text-[12px] flex items-center gap-1"
                 title="Return room to lobby"
               >
-                Return to Lobby
+                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.5} />
+                <span>Lobby</span>
               </button>
             )}
             <button
               type="button"
               onClick={disconnect}
-              className="text-slate-400 hover:text-rose-400 transition"
+              className="font-mono font-semibold text-[11px] uppercase tracking-wider px-2 py-1 rounded hover:bg-black/10 flex items-center gap-1 transition"
+              title="Leave room"
             >
-              Exit
+              <LogOut className="w-3.5 h-3.5" strokeWidth={2.2} />
+              <span className="hidden sm:inline">Exit</span>
             </button>
           </div>
         </header>
@@ -63,13 +97,20 @@ const GameRouter: React.FC = () => {
         {/* Active Game Screen */}
         <main className="flex-1 flex flex-col items-center justify-start">
           {isPlayingSpectrum && <SpectrumGame />}
-          {isPlayingCipher && <CipherGame />}
+          {isPlayingCipher && (
+            <CipherGame
+              cipherTheme={cipherTheme}
+              onToggleTheme={() =>
+                setCipherTheme((t) => (t === 'manila' ? 'dark' : 'manila'))
+              }
+            />
+          )}
         </main>
       </div>
     );
   }
 
-  // Otherwise, render Room Setup / Lobby View
+  // Otherwise, render Room Setup / Tabletop Lobby Hub
   return <LobbyView />;
 };
 

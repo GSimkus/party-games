@@ -1,4 +1,5 @@
 import React, { useRef, useState, useCallback } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { PlayerGuess } from '../../types/spectrum';
 import { Player } from '../../types/network';
 import { audio } from '../../utils/audioService';
@@ -8,7 +9,7 @@ interface RadialDialProps {
   value: number; // 0 to 100
   onChange?: (val: number) => void;
   disabled?: boolean;
-  target?: number; // 0 to 100 (only passed or visible when reveal is open)
+  target?: number; // 0 to 100 (only visible when reveal is open)
   showVisor?: boolean; // true = visor covers the target
   guesses?: Record<string, PlayerGuess>;
   players?: Player[];
@@ -37,22 +38,22 @@ export const RadialDial: React.FC<RadialDialProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const lastTickValRef = useRef(value);
 
-  // SVG Geometry Constants
-  // Center is at (200, 190), Radius is 150
-  // Semicircle from angle 180° (left, value 0) to 0° (right, value 100)
-  const CX = 200;
-  const CY = 185;
-  const R_OUTER = 155;
-  const R_INNER = 100;
-  const NEEDLE_LEN = 145;
+  // Semicircle geometry centered at (220, 198)
+  const VB_W = 440;
+  const VB_H = 240;
+  const CX = 220;
+  const CY = 198;
+  const R_FRAME = 190;
+  const R_FACE = 174;
+  const R_OUTER = 136;
+  const R_INNER = 96;
+  const NEEDLE_LEN = 148;
 
-  // Convert 0..100 value to angle in degrees (180° on left to 0° on right)
   const valueToAngleDeg = (val: number) => {
     const clamped = Math.max(0, Math.min(100, val));
     return 180 - (clamped / 100) * 180;
   };
 
-  // Convert angle in degrees to (x, y) coordinates
   const polarToCartesian = (cx: number, cy: number, r: number, angleDeg: number) => {
     const rad = (angleDeg * Math.PI) / 180;
     return {
@@ -61,22 +62,17 @@ export const RadialDial: React.FC<RadialDialProps> = ({
     };
   };
 
-  // Convert mouse/touch position to 0..100 value
   const handlePointer = useCallback((clientX: number, clientY: number) => {
     if (!svgRef.current || disabled || !onChange) return;
     const rect = svgRef.current.getBoundingClientRect();
-    const x = clientX - rect.left - (rect.width * (CX / 400));
-    const y = clientY - rect.top - (rect.height * (CY / 240));
+    const x = ((clientX - rect.left) / rect.width) * VB_W - CX;
+    const y = ((clientY - rect.top) / rect.height) * VB_H - CY;
 
-    // Calculate angle in radians from positive X axis (counterclockwise)
-    let angleRad = Math.atan2(-y, x);
-    let angleDeg = (angleRad * 180) / Math.PI;
+    let angleDeg = (Math.atan2(-y, x) * 180) / Math.PI;
     if (angleDeg < 0) {
-      // Below horizontal
       angleDeg = x >= 0 ? 0 : 180;
     }
 
-    // Map 180 (left) -> 0, 0 (right) -> 100
     const calculatedVal = Math.round(((180 - angleDeg) / 180) * 100);
     const clamped = Math.max(0, Math.min(100, calculatedVal));
 
@@ -110,7 +106,6 @@ export const RadialDial: React.FC<RadialDialProps> = ({
     }
   };
 
-  // Generate target arc wedge path
   const createArcWedge = (startVal: number, endVal: number, rIn: number, rOut: number) => {
     const a1 = valueToAngleDeg(startVal);
     const a2 = valueToAngleDeg(endVal);
@@ -118,17 +113,14 @@ export const RadialDial: React.FC<RadialDialProps> = ({
     const p2 = polarToCartesian(CX, CY, rOut, a2);
     const p3 = polarToCartesian(CX, CY, rIn, a2);
     const p4 = polarToCartesian(CX, CY, rIn, a1);
-
     const largeArc = Math.abs(a1 - a2) > 180 ? 1 : 0;
     return `M ${p1.x} ${p1.y} A ${rOut} ${rOut} 0 ${largeArc} 1 ${p2.x} ${p2.y} L ${p3.x} ${p3.y} A ${rIn} ${rIn} 0 ${largeArc} 0 ${p4.x} ${p4.y} Z`;
   };
 
-  // Target zones calculation when target is present
   const renderTargetWedges = () => {
     if (target === undefined || showVisor) return null;
 
     const { BULLSEYE, INNER, MID, OUTER } = SPECTRUM_CONFIG.ZONES;
-
     const outerLeft = Math.max(0, target - OUTER.maxDiff);
     const outerRight = Math.min(100, target + OUTER.maxDiff);
     const midLeft = Math.max(0, target - MID.maxDiff);
@@ -138,32 +130,29 @@ export const RadialDial: React.FC<RadialDialProps> = ({
     const bullseyeLeft = Math.max(0, target - BULLSEYE.maxDiff);
     const bullseyeRight = Math.min(100, target + BULLSEYE.maxDiff);
 
+    const pt = polarToCartesian(CX, CY, R_OUTER + 6, valueToAngleDeg(target));
+    const pInner = polarToCartesian(CX, CY, R_INNER - 6, valueToAngleDeg(target));
+
     return (
-      <g className="transition-opacity duration-700 animate-fade-in">
-        {/* Outer Ring (+1 pt) */}
-        <path d={createArcWedge(outerLeft, outerRight, R_INNER, R_OUTER)} fill="#0284c7" opacity="0.8" />
-        {/* Mid Ring (+2 pts) */}
-        <path d={createArcWedge(midLeft, midRight, R_INNER, R_OUTER)} fill="#eab308" opacity="0.85" />
-        {/* Inner Ring (+3 pts) */}
-        <path d={createArcWedge(innerLeft, innerRight, R_INNER, R_OUTER)} fill="#ea580c" opacity="0.9" />
-        {/* Bullseye (+4 pts) */}
-        <path d={createArcWedge(bullseyeLeft, bullseyeRight, R_INNER, R_OUTER)} fill="#dc2626" opacity="0.95" />
-        {/* Center Target Indicator Line */}
-        {(() => {
-          const pt = polarToCartesian(CX, CY, R_OUTER + 8, valueToAngleDeg(target));
-          const pInner = polarToCartesian(CX, CY, R_INNER - 8, valueToAngleDeg(target));
-          return (
-            <line
-              x1={pInner.x}
-              y1={pInner.y}
-              x2={pt.x}
-              y2={pt.y}
-              stroke="#ffffff"
-              strokeWidth="3"
-              strokeDasharray="3 3"
-            />
-          );
-        })()}
+      <g className="transition-opacity duration-500 animate-fade-in">
+        {/* Outer Ring (+15 / painted muted teal) */}
+        <path d={createArcWedge(outerLeft, outerRight, R_INNER, R_OUTER)} fill="#3f7e7d" stroke="#2b1e14" strokeWidth="1" />
+        {/* Mid Ring (+40 / mustard) */}
+        <path d={createArcWedge(midLeft, midRight, R_INNER, R_OUTER)} fill="#d9a441" stroke="#2b1e14" strokeWidth="1" />
+        {/* Inner Ring (+75 / warm orange) */}
+        <path d={createArcWedge(innerLeft, innerRight, R_INNER, R_OUTER)} fill="#db7d43" stroke="#2b1e14" strokeWidth="1" />
+        {/* Bullseye (+100 / vermilion) */}
+        <path d={createArcWedge(bullseyeLeft, bullseyeRight, R_INNER, R_OUTER)} fill="#c83e2b" stroke="#2b1e14" strokeWidth="1" />
+        {/* Target hairline */}
+        <line
+          x1={pInner.x}
+          y1={pInner.y}
+          x2={pt.x}
+          y2={pt.y}
+          stroke="#faf6ec"
+          strokeWidth="2.5"
+          strokeDasharray="3 3"
+        />
       </g>
     );
   };
@@ -172,86 +161,68 @@ export const RadialDial: React.FC<RadialDialProps> = ({
   const needleTip = polarToCartesian(CX, CY, NEEDLE_LEN, needleAngle);
 
   return (
-    <div className={`relative flex flex-col items-center select-none ${className}`}>
+    <div className={`relative flex flex-col items-center select-none w-full ${className}`}>
       <svg
         ref={svgRef}
-        viewBox="0 0 400 230"
-        className={`w-full max-w-lg overflow-visible touch-none drop-shadow-2xl ${
+        viewBox={`0 0 ${VB_W} ${VB_H}`}
+        className={`w-full max-w-xl overflow-visible touch-none ${
           disabled ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
         }`}
+        style={{ filter: 'drop-shadow(0 12px 20px rgba(0, 0, 0, 0.4))' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
       >
-        {/* Background Track Arc */}
-        <defs>
-          <linearGradient id="spectrumGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#38bdf8" />
-            <stop offset="30%" stopColor="#818cf8" />
-            <stop offset="70%" stopColor="#c084fc" />
-            <stop offset="100%" stopColor="#f43f5e" />
-          </linearGradient>
-          <filter id="dialGlow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
-        </defs>
-
-        {/* Outer Ring Border */}
+        {/* Walnut molded outer shell */}
         <path
-          d={createArcWedge(0, 100, R_INNER - 4, R_OUTER + 4)}
-          fill="#1e293b"
-          stroke="#334155"
+          d={`M ${CX - R_FRAME} ${CY + 8} A ${R_FRAME} ${R_FRAME} 0 0 1 ${CX + R_FRAME} ${CY + 8} Z`}
+          fill="#6b4830"
+          stroke="#2b1e14"
+          strokeWidth="4"
+          strokeLinejoin="round"
+        />
+
+        {/* Cream recessed dial face */}
+        <path
+          d={`M ${CX - R_FACE} ${CY} A ${R_FACE} ${R_FACE} 0 0 1 ${CX + R_FACE} ${CY} Z`}
+          fill="#f7f1e3"
+          stroke="#3b2b1f"
           strokeWidth="2"
         />
 
-        {/* Gradient Track */}
+        {/* Inner recessed semicircular track */}
         <path
           d={createArcWedge(0, 100, R_INNER, R_OUTER)}
-          fill="url(#spectrumGradient)"
-          opacity="0.25"
+          fill="#e6dcc6"
+          stroke="#bfb296"
+          strokeWidth="1.5"
         />
 
-        {/* Tick Marks */}
-        {Array.from({ length: 21 }).map((_, i) => {
-          const tickVal = i * 5;
-          const a = valueToAngleDeg(tickVal);
-          const isMajor = i % 2 === 0;
-          const r1 = R_OUTER - (isMajor ? 12 : 6);
-          const p1 = polarToCartesian(CX, CY, r1, a);
-          const p2 = polarToCartesian(CX, CY, R_OUTER, a);
-          return (
-            <line
-              key={i}
-              x1={p1.x}
-              y1={p1.y}
-              x2={p2.x}
-              y2={p2.y}
-              stroke="#64748b"
-              strokeWidth={isMajor ? 2 : 1}
-              opacity={isMajor ? 0.8 : 0.4}
-            />
-          );
-        })}
+        {/* Subtle inner scale arc */}
+        <path
+          d={`M ${CX - 78} ${CY} A 78 78 0 0 1 ${CX + 78} ${CY}`}
+          fill="none"
+          stroke="#d1c5aa"
+          strokeWidth="1.25"
+        />
 
-        {/* Target Zones (if revealed) */}
+        {/* Target Zones (revealed) */}
         {renderTargetWedges()}
 
-        {/* Sliding Visor Cover */}
+        {/* Sliding Privacy Visor */}
         {showVisor && (
-          <g className="transition-transform duration-700 ease-out">
+          <g>
             <path
               d={createArcWedge(0, 100, R_INNER - 2, R_OUTER + 2)}
-              fill="#0f172a"
-              stroke="#475569"
+              fill="#264247"
+              stroke="#16282c"
               strokeWidth="2"
-              opacity="0.96"
             />
-            {/* Visor Slats / Pattern */}
-            {Array.from({ length: 9 }).map((_, i) => {
-              const a = 180 - i * 22.5;
-              const p1 = polarToCartesian(CX, CY, R_INNER + 8, a);
-              const p2 = polarToCartesian(CX, CY, R_OUTER - 8, a);
+            {Array.from({ length: 11 }).map((_, i) => {
+              const a = 180 - i * 18;
+              if (i === 0 || i === 10) return null;
+              const p1 = polarToCartesian(CX, CY, R_INNER + 6, a);
+              const p2 = polarToCartesian(CX, CY, R_OUTER - 6, a);
               return (
                 <line
                   key={i}
@@ -259,24 +230,69 @@ export const RadialDial: React.FC<RadialDialProps> = ({
                   y1={p1.y}
                   x2={p2.x}
                   y2={p2.y}
-                  stroke="#334155"
+                  stroke="#496f76"
                   strokeWidth="1.5"
-                  strokeDasharray="4 4"
+                  strokeDasharray="3 4"
                 />
               );
             })}
             <text
               x={CX}
-              y={CY - 120}
+              y={CY - 112}
               textAnchor="middle"
-              className="text-[12px] font-bold fill-slate-400 uppercase tracking-widest"
+              fontFamily="IBM Plex Mono, monospace"
+              fontSize="10"
+              fontWeight="700"
+              letterSpacing="1.8"
+              fill="#f6efe1"
             >
-              🔒 Secret Target Zone
+              SECRET TARGET COVERED
             </text>
           </g>
         )}
 
-        {/* Mean & StdDev Range Marker in Reveal */}
+        {/* Outer Tick Marks (uniform strokes across 0..100) */}
+        {Array.from({ length: 41 }).map((_, i) => {
+          const tickVal = i * 2.5;
+          const a = valueToAngleDeg(tickVal);
+          const isMajor = i % 10 === 0;
+          const isMid = i % 2 === 0 && !isMajor;
+          const r1 = R_OUTER + (isMajor ? 2 : 4);
+          const r2 = R_OUTER + (isMajor ? 18 : isMid ? 12 : 8);
+          const p1 = polarToCartesian(CX, CY, r1, a);
+          const p2 = polarToCartesian(CX, CY, r2, a);
+          return (
+            <line
+              key={i}
+              x1={p1.x}
+              y1={p1.y}
+              x2={p2.x}
+              y2={p2.y}
+              stroke="#3b2b1f"
+              strokeWidth={isMajor ? 2.2 : isMid ? 1.4 : 1}
+              strokeLinecap="round"
+            />
+          );
+        })}
+
+        {/* Scale Numbers */}
+        <text x={CX - 160} y={CY - 12} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="11" fontWeight="700" fill="#3b2b1f">
+          0
+        </text>
+        <text x={CX - 114} y={CY - 112} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="11" fontWeight="700" fill="#3b2b1f">
+          25
+        </text>
+        <text x={CX} y={CY - 159} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="11" fontWeight="700" fill="#3b2b1f">
+          50
+        </text>
+        <text x={CX + 114} y={CY - 112} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="11" fontWeight="700" fill="#3b2b1f">
+          75
+        </text>
+        <text x={CX + 157} y={CY - 12} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="11" fontWeight="700" fill="#3b2b1f">
+          100
+        </text>
+
+        {/* Mean & StdDev Band in Reveal */}
         {!showVisor && meanGuess !== undefined && (
           <g>
             {stdDev !== undefined && stdDev > 0 && (
@@ -284,40 +300,39 @@ export const RadialDial: React.FC<RadialDialProps> = ({
                 d={createArcWedge(
                   Math.max(0, meanGuess - stdDev),
                   Math.min(100, meanGuess + stdDev),
-                  R_INNER + 10,
-                  R_OUTER - 10
+                  R_INNER + 4,
+                  R_OUTER - 4
                 )}
-                fill="#ffffff"
-                opacity="0.15"
+                fill="#1f2022"
+                opacity="0.12"
               />
             )}
-            {/* Mean dotted line */}
             {(() => {
-              const p1 = polarToCartesian(CX, CY, R_INNER, valueToAngleDeg(meanGuess));
-              const p2 = polarToCartesian(CX, CY, R_OUTER, valueToAngleDeg(meanGuess));
+              const p1 = polarToCartesian(CX, CY, R_INNER - 4, valueToAngleDeg(meanGuess));
+              const p2 = polarToCartesian(CX, CY, R_OUTER + 4, valueToAngleDeg(meanGuess));
               return (
                 <line
                   x1={p1.x}
                   y1={p1.y}
                   x2={p2.x}
                   y2={p2.y}
-                  stroke="#38bdf8"
-                  strokeWidth="3"
-                  strokeDasharray="3 3"
+                  stroke="#1f2022"
+                  strokeWidth="2.5"
+                  strokeDasharray="4 3"
                 />
               );
             })()}
           </g>
         )}
 
-        {/* Other Players' Needles (Live Ghost or Reveal mode) */}
+        {/* Other Players' Needles */}
         {showAllNeedles &&
           Object.entries(guesses).map(([pid, pGuess]) => {
-            if (pid === myPlayerId && showVisor) return null; // My needle rendered separately below
+            if (pid === myPlayerId && showVisor) return null;
             const p = players.find(x => x.id === pid);
             const pAngle = valueToAngleDeg(pGuess.guess);
-            const pt = polarToCartesian(CX, CY, NEEDLE_LEN - 10, pAngle);
-            const playerColor = p?.color || '#a855f7';
+            const pt = polarToCartesian(CX, CY, NEEDLE_LEN - 16, pAngle);
+            const playerColor = p?.color || '#2b5b6c';
 
             return (
               <g key={pid} className="transition-all duration-300">
@@ -327,53 +342,73 @@ export const RadialDial: React.FC<RadialDialProps> = ({
                   x2={pt.x}
                   y2={pt.y}
                   stroke={playerColor}
-                  strokeWidth="2.5"
-                  opacity={showVisor ? 0.45 : 0.85}
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  opacity={showVisor ? 0.48 : 0.9}
                 />
-                <circle cx={pt.x} cy={pt.y} r="6" fill={playerColor} stroke="#ffffff" strokeWidth="1.5" />
+                <circle cx={pt.x} cy={pt.y} r="10" fill={playerColor} stroke="#1f2022" strokeWidth="2" />
                 <text
                   x={pt.x}
-                  y={pt.y - 10}
+                  y={pt.y + 3.5}
                   textAnchor="middle"
-                  className="text-[10px] font-bold fill-white drop-shadow"
+                  fontSize="10"
+                  fontWeight="700"
+                  fill="#ffffff"
                 >
-                  {p?.avatar || '👤'}
+                  {p?.avatar || p?.name?.slice(0, 1)?.toUpperCase() || '?'}
                 </text>
               </g>
             );
           })}
 
-        {/* Active Player Main Needle */}
-        <g className="transition-transform duration-75">
-          {/* Needle Shadow */}
+        {/* Active Player Wooden / Terracotta Needle */}
+        <g>
           <line
             x1={CX + 2}
-            y1={CY + 2}
+            y1={CY + 3}
             x2={needleTip.x + 2}
-            y2={needleTip.y + 2}
-            stroke="#000000"
-            strokeWidth="5"
+            y2={needleTip.y + 3}
+            stroke="rgba(0,0,0,0.3)"
+            strokeWidth="8"
             strokeLinecap="round"
-            opacity="0.4"
           />
-          {/* Main Needle Line */}
           <line
             x1={CX}
             y1={CY}
             x2={needleTip.x}
             y2={needleTip.y}
-            stroke="#ffffff"
-            strokeWidth="4.5"
+            stroke="#c96a42"
+            strokeWidth="8"
             strokeLinecap="round"
-            filter="url(#dialGlow)"
           />
-          {/* Needle Center Pivot Hub */}
-          <circle cx={CX} cy={CY} r="22" fill="#0f172a" stroke="#ffffff" strokeWidth="3.5" />
-          <circle cx={CX} cy={CY} r="10" fill="#6366f1" />
+          <line
+            x1={CX}
+            y1={CY}
+            x2={needleTip.x}
+            y2={needleTip.y}
+            stroke="#6b2e16"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          {/* Pivot cap */}
+          <circle cx={CX} cy={CY} r="17" fill="#c96a42" stroke="#2b1e14" strokeWidth="3.5" />
+          <circle cx={CX} cy={CY} r="7" fill="#d9a441" stroke="#2b1e14" strokeWidth="1.8" />
         </g>
+
+        {/* Base edge lip */}
+        <rect
+          x={CX - R_FRAME - 2}
+          y={CY + 6}
+          width={(R_FRAME + 2) * 2}
+          height="10"
+          rx="4"
+          fill="#533622"
+          stroke="#2b1e14"
+          strokeWidth="2.5"
+        />
       </svg>
 
-      {/* Needle Fine-Tune Controls for Precision on Mobile */}
+      {/* Precision Nudge Controls */}
       {!disabled && onChange && (
         <div className="flex items-center gap-3 mt-3">
           <button
@@ -383,12 +418,13 @@ export const RadialDial: React.FC<RadialDialProps> = ({
               onChange(next);
               audio.playTick(0.8);
             }}
-            className="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold flex items-center justify-center border border-slate-700 shadow-md"
+            className="btn-stamp w-10 h-10 bg-[#f6efe1] text-[#1f2022] flex items-center justify-center"
             title="Nudge Left"
+            aria-label="Nudge dial left"
           >
-            ◀
+            <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
           </button>
-          <span className="text-xl font-mono font-bold w-14 text-center text-indigo-400 bg-slate-900/80 px-2 py-1 rounded border border-slate-800">
+          <span className="font-mono text-xl font-bold w-16 text-center text-[#1f2022] bg-[#f6efe1] px-2 py-1.5 rounded-md border-2 border-[#2b1e14] shadow-[2px_2px_0_#2b1e14]">
             {value}
           </span>
           <button
@@ -398,10 +434,11 @@ export const RadialDial: React.FC<RadialDialProps> = ({
               onChange(next);
               audio.playTick(1.2);
             }}
-            className="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold flex items-center justify-center border border-slate-700 shadow-md"
+            className="btn-stamp w-10 h-10 bg-[#f6efe1] text-[#1f2022] flex items-center justify-center"
             title="Nudge Right"
+            aria-label="Nudge dial right"
           >
-            ▶
+            <ChevronRight className="w-5 h-5" strokeWidth={2.5} />
           </button>
         </div>
       )}

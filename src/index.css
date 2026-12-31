@@ -3,30 +3,253 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --ink: #1f2022;
+    --paper: #f3ede0;
+    --paper-soft: #faf6ec;
+    --paper-warm: #e7decb;
+    --paper-tab: #e3d8c1;
+    --vermilion: #c83e2b;
+    --terracotta: #c96a42;
+    --mustard: #d9a441;
+    --brass: #c58b2a;
+    --teal: #2b5b6c;
+    --sky-teal: #3f7e7d;
+    --felt: #1e3a34;
+    --hub: #262925;
+    --walnut: #5c3d28;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
   }
 
   h1, h2, h3, .font-heading {
-    font-family: 'Fredoka', cursive, system-ui, sans-serif;
+    font-family: 'Barlow Condensed', system-ui, sans-serif;
+    letter-spacing: 0.025em;
   }
 }
 
-/* Smooth custom scrollbars */
+@layer components {
+  /* Tactile analog surfaces */
+  .tex-hub {
+    background-color: var(--hub);
+    background-image:
+      radial-gradient(rgba(243, 237, 224, 0.035) 1px, transparent 0),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.28));
+    background-size: 18px 18px, 100% 100%;
+  }
+
+  .tex-felt {
+    background-color: var(--felt);
+    background-image:
+      radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0),
+      radial-gradient(rgba(0, 0, 0, 0.1) 1px, transparent 0);
+    background-size: 16px 16px, 24px 24px;
+    background-position: 0 0, 8px 12px;
+  }
+
+  .tex-paper {
+    background-color: var(--paper);
+    background-image: radial-gradient(rgba(31, 32, 34, 0.045) 1px, transparent 0);
+    background-size: 14px 14px;
+  }
+
+  .tex-dossier-dark {
+    background-color: #1c1d1b;
+    background-image:
+      radial-gradient(rgba(243, 237, 224, 0.035) 1px, transparent 0),
+      linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+    background-size: 18px 18px, 32px 32px, 32px 32px;
+  }
+
+  /* Printed card containers with hard offset ink shadows */
+  .card-print {
+    background-color: var(--paper-soft);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    box-shadow: 3px 3px 0 var(--ink);
+    border-radius: 6px;
+  }
+
+  .card-print-lg {
+    background-color: var(--paper-soft);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    box-shadow: 5px 5px 0 #10110f;
+    border-radius: 8px;
+  }
+
+  .card-rail {
+    background-color: #f6efe1;
+    color: var(--ink);
+    border: 2.5px solid #2b231b;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), inset 0 -3px 0 #d9ceb7;
+    border-radius: 10px;
+  }
+
+  /* Tactile stamped buttons */
+  .btn-stamp {
+    font-family: 'Barlow Condensed', system-ui, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 2px solid var(--ink);
+    box-shadow: 3px 3px 0 var(--ink);
+    border-radius: 5px;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+  }
+
+  .btn-stamp:hover:not(:disabled) {
+    filter: brightness(1.04);
+  }
+
+  .btn-stamp:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--ink);
+  }
+
+  .btn-stamp:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: 1px 1px 0 var(--ink);
+  }
+
+  .input-print {
+    background-color: #fffdf8;
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: 5px;
+    outline: none;
+    transition: box-shadow 0.12s ease, border-color 0.12s ease;
+  }
+
+  .input-print:focus {
+    border-color: var(--teal);
+    box-shadow: 2px 2px 0 var(--teal);
+  }
+
+  /* Cipher theme variables (Manila default, Dark Espionage toggle) */
+  .cipher-theme {
+    --c-card: #f7f2e7;
+    --c-card-2: #ede5d4;
+    --c-tab: #e3d8c1;
+    --c-border: #1f2022;
+    --c-shadow: #1f2022;
+    --c-text: #1f2022;
+    --c-muted: #5b564b;
+    --c-slip: #ffffff;
+    --c-slip-text: #1f2022;
+    --c-line: #b8ae99;
+    --c-header-bg: #faf6ec;
+    color: var(--c-text);
+  }
+
+  .cipher-theme.cipher-dark {
+    --c-card: #242623;
+    --c-card-2: #1c1d1b;
+    --c-tab: #343732;
+    --c-border: #d9d0bd;
+    --c-shadow: #0b0c0b;
+    --c-text: #f3ede0;
+    --c-muted: #b5ad9c;
+    --c-slip: #f3ede0;
+    --c-slip-text: #1f2022;
+    --c-line: #494c45;
+    --c-header-bg: #242623;
+    color: var(--c-text);
+  }
+
+  .c-card {
+    background-color: var(--c-card);
+    color: var(--c-text);
+    border: 2px solid var(--c-border);
+    box-shadow: 4px 4px 0 var(--c-shadow);
+    border-radius: 6px;
+  }
+
+  .c-tab {
+    background-color: var(--c-tab);
+    color: var(--c-text);
+    border: 2px solid var(--c-border);
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+  }
+
+  .c-slot {
+    background-color: var(--c-card-2);
+    border: 1.5px dashed var(--c-line);
+    border-radius: 5px;
+  }
+
+  .c-clue-slip {
+    background-color: var(--c-slip);
+    color: var(--c-slip-text);
+    border: 1.5px solid #1f2022;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
+    border-radius: 2px;
+  }
+
+  .c-clue-slip:nth-child(odd) {
+    transform: rotate(-1.2deg);
+  }
+
+  .c-clue-slip:nth-child(even) {
+    transform: rotate(1deg);
+  }
+
+  .c-note-input {
+    background: transparent;
+    border: none;
+    border-bottom: 1.5px solid var(--c-line);
+    color: var(--c-text);
+    outline: none;
+  }
+
+  .c-note-input:focus {
+    border-bottom-color: var(--vermilion);
+  }
+
+  .c-note-input::placeholder {
+    color: var(--c-muted);
+    opacity: 0.72;
+  }
+
+  .stamp-badge {
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-radius: 3px;
+  }
+
+  .stamp-round {
+    border: 2.5px solid var(--vermilion);
+    color: var(--vermilion);
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    transform: rotate(-3deg);
+    border-radius: 3px;
+  }
+}
+
+/* Subtle custom scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: rgba(0, 0, 0, 0.14);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 9999px;
+  background: #5c5a52;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #78756a;
 }

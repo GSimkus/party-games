@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Bot, Dices, Lock, RefreshCw, X } from 'lucide-react';
 import { botService, GeminiModelInfo } from '../../services/botService';
 
 const DEFAULT_PRESET_MODELS: GeminiModelInfo[] = [
@@ -42,7 +43,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
 
   const handleFetchModels = async () => {
     if (!keyInput.trim()) {
-      setFetchStatus('⚠️ Please enter an API key first to query models.');
+      setFetchStatus('Please enter an API key first to query models.');
       return;
     }
     setLoadingModels(true);
@@ -53,7 +54,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
         setFetchStatus('No text-generation models found for this API key.');
       } else {
         setAvailableModels(models);
-        setFetchStatus(`✅ Found ${models.length} available models for your API key.`);
+        setFetchStatus(`Found ${models.length} available models for your API key.`);
         const exists = models.some((m) => m.id === selectedModel);
         if (!exists && selectedModel !== 'custom') {
           const preferred =
@@ -63,7 +64,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
         }
       }
     } catch (err: any) {
-      setFetchStatus(`❌ Failed to fetch models: ${err.message || 'Network error'}`);
+      setFetchStatus(`Failed to fetch models: ${err.message || 'Network error'}`);
     } finally {
       setLoadingModels(false);
     }
@@ -73,8 +74,8 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
     e.preventDefault();
     const finalModel =
       selectedModel === 'custom'
-        ? customModel.trim() || 'gemini-2.5-flash'
-        : selectedModel || 'gemini-2.5-flash';
+        ? customModel.trim() || 'gemini-3-flash-preview'
+        : selectedModel || 'gemini-3-flash-preview';
     onSaveApiKey(keyInput.trim());
     onSaveModel(finalModel);
     onClose();
@@ -86,7 +87,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
       return;
     }
     const modelToUse =
-      (selectedModel === 'custom' ? customModel.trim() : selectedModel) || 'gemini-2.5-flash';
+      (selectedModel === 'custom' ? customModel.trim() : selectedModel) || 'gemini-3-flash-preview';
     const formattedModel = modelToUse.startsWith('models/') ? modelToUse : `models/${modelToUse}`;
 
     setTestStatus(`Testing connection with ${modelToUse}...`);
@@ -110,48 +111,52 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
       clearTimeout(timeoutId);
 
       if (res.ok) {
-        setTestStatus(`✅ Success! Model '${modelToUse}' is active and working.`);
+        setTestStatus(`Success: Model '${modelToUse}' is active and responding.`);
       } else {
         const err = await res.text().catch(() => '');
-        setTestStatus(`❌ API Error (${res.status}): ${err.slice(0, 100)}`);
+        setTestStatus(`API Error (${res.status}): ${err.slice(0, 100)}`);
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
       if (err.name === 'AbortError') {
-        setTestStatus('❌ Request timed out after 10 seconds.');
+        setTestStatus('Request timed out after 10 seconds.');
       } else {
-        setTestStatus('❌ Network error reaching Google Gemini API.');
+        setTestStatus('Network error reaching Google Gemini API.');
       }
     }
   };
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in"
+      className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="bg-slate-900 border border-slate-700 rounded-3xl p-6 md:p-8 flex flex-col max-w-lg w-full shadow-2xl max-h-[90vh] overflow-y-auto"
+        className="card-print-lg bg-[#faf6ec] p-6 md:p-7 flex flex-col max-w-lg w-full max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">🤖</span>
-            <h3 className="text-lg font-bold text-white">AI & Bot Settings</h3>
+        <div className="flex items-center justify-between border-b-2 border-dashed border-[#c9bfa9] pb-3 mb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded bg-[#2b5b6c] text-[#faf6ec] border-2 border-[#1f2022] flex items-center justify-center">
+              <Bot className="w-4 h-4" />
+            </span>
+            <h3 className="font-display text-3xl font-extrabold uppercase tracking-wider text-[#1f2022]">
+              AI &amp; Bot Settings
+            </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white text-lg font-bold"
+            className="p-1 rounded border-2 border-transparent hover:border-[#1f2022] text-[#5b564b] hover:text-[#1f2022] transition"
+            aria-label="Close"
           >
-            ✕
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSave} className="flex flex-col gap-4">
-          {/* API Key */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b] mb-1.5">
               Google Gemini API Key (Optional)
             </label>
             <input
@@ -159,109 +164,104 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
               value={keyInput}
               onChange={(e) => setKeyInput(e.target.value)}
               placeholder="AIzaSy..."
-              className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm font-mono text-white outline-none transition"
+              className="input-print w-full px-3.5 py-2.5 text-sm font-mono"
             />
-            <p className="text-[11px] text-slate-400 mt-1.5">
-              Used when <strong>🤖 Gemini Bot</strong> plays. Get a 100% free API key at{' '}
+            <p className="font-mono text-[10px] text-[#5b564b] mt-1.5">
+              Used when <strong>Gemini Bot</strong> plays. Free key available at{' '}
               <a
                 href="https://aistudio.google.com/app/apikey"
                 target="_blank"
                 rel="noreferrer"
-                className="text-indigo-400 underline hover:text-indigo-300"
+                className="text-[#2b5b6c] underline font-bold"
               >
                 Google AI Studio
-              </a>{' '}
-              (no credit card required).
+              </a>
+              .
             </p>
           </div>
 
-          {/* Model Selection */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Gemini Model
+              <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b]">
+                Default Model
               </label>
               <button
                 type="button"
                 onClick={handleFetchModels}
                 disabled={loadingModels}
-                className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 disabled:opacity-50 transition flex items-center gap-1"
+                className="font-mono text-[10px] font-bold uppercase text-[#2b5b6c] hover:underline disabled:opacity-50 inline-flex items-center gap-1"
               >
-                {loadingModels ? '🔄 Fetching...' : '🔄 Query Available Models'}
+                <RefreshCw className={`w-3 h-3 ${loadingModels ? 'animate-spin' : ''}`} />
+                <span>{loadingModels ? 'Fetching...' : 'Query Models'}</span>
               </button>
             </div>
 
             <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-white outline-none transition"
+              className="input-print w-full px-3.5 py-2.5 text-sm font-medium"
             >
               {availableModels.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.displayName || m.id}
                 </option>
               ))}
-              <option value="custom">✏️ Custom Model ID...</option>
+              <option value="custom">Custom Model ID...</option>
             </select>
 
             {selectedModel === 'custom' && (
-              <div className="mt-2">
-                <input
-                  type="text"
-                  value={customModel}
-                  onChange={(e) => setCustomModel(e.target.value)}
-                  placeholder="e.g. gemini-2.5-flash or models/gemini-2.0-flash"
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2 text-xs font-mono text-white outline-none transition"
-                />
-              </div>
+              <input
+                type="text"
+                value={customModel}
+                onChange={(e) => setCustomModel(e.target.value)}
+                placeholder="e.g. gemini-3-flash-preview"
+                className="input-print w-full mt-2 px-3.5 py-2 text-xs font-mono"
+              />
             )}
 
             {fetchStatus && (
-              <p className="text-[11px] text-slate-400 mt-1.5 bg-slate-950/60 p-2 rounded-lg border border-slate-800">
+              <p className="font-mono text-[11px] text-[#3d3a33] mt-1.5 bg-[#ede5d4] p-2 rounded border border-[#b8ae99]">
                 {fetchStatus}
               </p>
             )}
           </div>
 
-          {/* Privacy Note */}
-          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 flex flex-col gap-1.5">
-            <span className="font-bold text-indigo-400 flex items-center gap-1.5">
-              🔒 Privacy & Secret Safety:
+          <div className="p-3 rounded bg-[#ede5d4] border-[1.5px] border-[#b8ae99] flex flex-col gap-1">
+            <span className="font-mono text-[11px] font-bold text-[#1f2022] inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-[#2b5b6c]" />
+              Secret Safety
             </span>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Your API key is stored <strong>only in your browser’s local storage</strong>. It is
-              never shared with other players or transmitted across WebRTC.
+            <p className="font-mono text-[10px] text-[#5b564b] leading-relaxed">
+              Stored <strong>only in your browser&rsquo;s localStorage</strong>. Never sent to other
+              players or transmitted over WebRTC.
             </p>
           </div>
 
-          {/* Chaos Bot Note */}
-          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 flex flex-col gap-1">
-            <span className="font-bold text-amber-400 flex items-center gap-1.5">
-              🎲 Chaos Bot ("Rando"):
+          <div className="p-3 rounded bg-[#fceae7] border-[1.5px] border-[#c83e2b]/50 flex flex-col gap-1">
+            <span className="font-mono text-[11px] font-bold text-[#8d2416] inline-flex items-center gap-1.5">
+              <Dices className="w-3.5 h-3.5" />
+              Chaos Bot (&ldquo;Rando&rdquo;)
             </span>
-            <p className="text-[11px] text-slate-400">
-              No API key? No problem! You can add <strong>Chaos Bot</strong> anytime. It plays on
-              pure blind luck with hilarious deadpan excuses.
+            <p className="font-mono text-[10px] text-[#6d322a]">
+              No key needed — plays purely on luck with deadpan excuses.
             </p>
           </div>
 
-          {/* Test Status Feedback */}
           {testStatus && (
-            <div className="text-xs p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-center">
+            <div className="font-mono text-[11px] p-2.5 rounded bg-[#fffdf8] border-[1.5px] border-[#1f2022] text-center">
               {testStatus}
             </div>
           )}
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+          <div className="flex items-center gap-2 pt-3 border-t-2 border-dashed border-[#c9bfa9]">
             <button
               type="button"
               onClick={handleTest}
-              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
+              className="btn-stamp px-3.5 py-2 bg-[#ede5d4] text-[#1f2022] text-sm"
             >
               Test Model
             </button>
-            <div className="flex-1"></div>
+            <div className="flex-1" />
             <button
               type="button"
               onClick={() => {
@@ -272,13 +272,13 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
                 onSaveModel('gemini-3-flash-preview');
                 setTestStatus('API key cleared and model reset to gemini-3-flash-preview.');
               }}
-              className="px-3 py-2.5 rounded-xl text-xs text-rose-400 hover:bg-rose-950/40 transition"
+              className="font-mono text-xs font-bold uppercase text-[#c83e2b] px-2.5 py-2 hover:bg-[#fceae7] rounded transition"
             >
               Clear
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition"
+              className="btn-stamp px-5 py-2 bg-[#d9a441] text-[#1f2022] text-base"
             >
               Save Settings
             </button>

@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { Check, Gamepad2, Gauge, LogOut, MessageSquareQuote, Radio } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
+import type { CipherTheme } from '../../App';
 
-export const TvDisplayStage: React.FC = () => {
+interface TvDisplayStageProps {
+  cipherTheme?: CipherTheme;
+}
+
+export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'manila' }) => {
   const {
     roomCode,
     players,
@@ -19,107 +25,120 @@ export const TvDisplayStage: React.FC = () => {
   useEffect(() => {
     if (roomCode) {
       const joinUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
-      QRCode.toDataURL(joinUrl, { width: 180, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } })
+      QRCode.toDataURL(joinUrl, {
+        width: 180,
+        margin: 1,
+        color: { dark: '#1f2022', light: '#ffffff' }
+      })
         .then(setQrDataUrl)
         .catch(console.error);
     }
   }, [roomCode]);
 
   const activePlayers = players.filter(p => p.role === 'player' && p.connected);
+  const isCipher = roomSettings.gameId === 'cipher';
+
+  const surfaceClass = isCipher
+    ? cipherTheme === 'dark'
+      ? 'tex-dossier-dark cipher-theme cipher-dark'
+      : 'tex-paper cipher-theme'
+    : 'tex-felt text-[#f6efe1]';
+
+  const railBg = isCipher
+    ? 'c-card'
+    : 'card-rail';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-6 md:p-10 select-none overflow-hidden font-sans">
-      {/* Top TV Header Bar */}
-      <header className="flex items-center justify-between border-b border-slate-800 pb-4">
+    <div className={`min-h-screen flex flex-col justify-between p-5 md:p-8 select-none overflow-hidden ${surfaceClass}`}>
+      {/* Top TV Header Rail */}
+      <header className={`${railBg} px-5 py-3 flex items-center justify-between gap-4 flex-wrap`}>
         <div className="flex items-center gap-3">
-          <span className="text-3xl">🧠</span>
+          {isCipher ? (
+            <Radio className="w-7 h-7 text-[#c83e2b]" strokeWidth={2.4} />
+          ) : (
+            <Gauge className="w-7 h-7 text-[#c96a42]" strokeWidth={2.4} />
+          )}
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-              BRAINWAVE <span className="text-xs uppercase bg-indigo-900/60 text-indigo-400 border border-indigo-700 px-2 py-0.5 rounded-full">TV Display</span>
+            <h1 className="font-display text-3xl font-extrabold leading-none tracking-wider flex items-center gap-2">
+              BRAINWAVE
+              <span className="stamp-badge text-[10px] bg-[#1f2022] text-[#faf6ec] px-2 py-0.5">
+                TV STAGE
+              </span>
             </h1>
-            <p className="text-xs text-slate-400">
-              {roomSettings.gameId === 'spectrum' ? 'Spectrum Dial Game' : 'Cipher Decryption Game'}
+            <p className="font-mono text-[11px] uppercase tracking-wider opacity-65 mt-0.5">
+              {isCipher ? 'Cipher Decryption Dossier' : 'Spectrum Analog Dial'}
             </p>
           </div>
         </div>
 
-        {/* Big Room Code & QR Pill */}
-        <div className="flex items-center gap-4 bg-slate-900/90 border-2 border-indigo-600/50 rounded-2xl px-5 py-2.5 shadow-xl">
+        {/* Stamped Room Code & QR Ticket */}
+        <div className="flex items-center gap-3">
           {qrDataUrl && (
             <img
               src={qrDataUrl}
               alt="Scan to Join"
-              className="w-12 h-12 rounded-lg bg-white p-0.5"
+              className="w-14 h-14 rounded bg-white p-1 border-2 border-[#1f2022] shadow-[2px_2px_0_#1f2022]"
               title="Scan with your phone to join"
             />
           )}
           <div className="text-right">
-            <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider block">
+            <span className="font-mono text-[9px] uppercase font-bold opacity-65 tracking-widest block">
               Join at {window.location.host}
             </span>
-            <span className="text-2xl md:text-3xl font-mono font-black text-white tracking-widest">
+            <span className="font-mono text-2xl md:text-3xl font-bold tracking-widest leading-none">
               {roomCode}
             </span>
           </div>
         </div>
       </header>
 
-      {/* Main Public Stage Area */}
+      {/* Main Public Stage */}
       <main className="flex-1 flex flex-col items-center justify-center my-6">
         {/* Spectrum TV Stage */}
         {roomSettings.gameId === 'spectrum' && (
-          <div className="w-full max-w-4xl flex flex-col items-center">
+          <div className="w-full max-w-4xl flex flex-col items-center gap-6">
             {spectrumState ? (
               <>
-                {/* Spectrum Prompt Pair in Big Typography */}
                 {spectrumState.currentCard && (
-                  <div className="w-full flex items-center justify-between gap-6 mb-6">
-                    <div className="flex-1 p-5 rounded-2xl bg-gradient-to-r from-sky-950 to-slate-900 border border-sky-600/60 text-center shadow-2xl">
-                      <span className="text-xs uppercase tracking-widest text-sky-400 font-bold block mb-1">
-                        ◀ Left Pole
+                  <div className="w-full grid grid-cols-[1fr_1.4fr_1fr] items-stretch drop-shadow-[0_10px_20px_rgba(0,0,0,0.35)]">
+                    <div className="bg-[#264247] text-[#f6efe1] border-[2.5px] border-[#16282c] border-r-0 rounded-l-lg p-4 md:p-5 flex flex-col justify-center items-center text-center">
+                      <span className="font-mono text-[10px] uppercase tracking-widest text-[#9ab8bd] mb-1">
+                        0 &bull; Left Pole
                       </span>
-                      <span className="text-2xl md:text-3xl font-black text-white">
+                      <span className="font-display text-3xl md:text-4xl font-extrabold uppercase leading-tight">
                         {spectrumState.currentCard.left}
                       </span>
                     </div>
 
-                    <div className="text-slate-600 font-black text-xl">VS</div>
-
-                    <div className="flex-1 p-5 rounded-2xl bg-gradient-to-l from-rose-950 to-slate-900 border border-rose-600/60 text-center shadow-2xl">
-                      <span className="text-xs uppercase tracking-widest text-rose-400 font-bold block mb-1">
-                        Right Pole ▶
+                    <div className="bg-[#faf6ec] text-[#1f2022] border-[2.5px] border-[#2b1e14] rounded-lg px-5 py-4 flex flex-col justify-center items-center text-center shadow-[inset_0_-4px_0_#dfd4bd] scale-[1.04] z-10">
+                      <span className="font-mono text-[10px] uppercase tracking-widest text-[#7a7160] mb-1">
+                        {spectrumState.clue ? 'Current Clue' : 'Waiting for Clue'}
                       </span>
-                      <span className="text-2xl md:text-3xl font-black text-white">
+                      <span className="font-display text-3xl md:text-5xl font-extrabold uppercase leading-none">
+                        {spectrumState.clue ? `"${spectrumState.clue}"` : '— — —'}
+                      </span>
+                    </div>
+
+                    <div className="bg-[#c96a42] text-[#fffaf0] border-[2.5px] border-[#753820] border-l-0 rounded-r-lg p-4 md:p-5 flex flex-col justify-center items-center text-center">
+                      <span className="font-mono text-[10px] uppercase tracking-widest text-[#fae1d4] mb-1">
+                        100 &bull; Right Pole
+                      </span>
+                      <span className="font-display text-3xl md:text-4xl font-extrabold uppercase leading-tight">
                         {spectrumState.currentCard.right}
                       </span>
                     </div>
                   </div>
                 )}
 
-                {/* Big Public Clue Banner */}
-                {spectrumState.clue ? (
-                  <div className="bg-slate-900 border-2 border-indigo-500/80 px-8 py-4 rounded-2xl shadow-2xl mb-4 text-center">
-                    <span className="text-xs uppercase tracking-wider text-indigo-400 font-semibold block mb-1">
-                      Current Clue
+                {spectrumState.phase === 'REVEAL' && spectrumState.clueReasoning && (
+                  <div className="card-print bg-[#faf6ec] px-5 py-2 font-mono text-xs md:text-sm text-[#1f2022] flex items-center gap-2">
+                    <MessageSquareQuote className="w-4 h-4 text-[#c96a42] shrink-0" />
+                    <span>
+                      <strong>Rationale:</strong> &ldquo;{spectrumState.clueReasoning}&rdquo;
                     </span>
-                    <span className="text-3xl md:text-5xl font-black text-white tracking-wide">
-                      "{spectrumState.clue}"
-                    </span>
-                    {spectrumState.phase === 'REVEAL' && spectrumState.clueReasoning && (
-                      <div className="mt-3 flex items-center justify-center gap-2 text-indigo-200 text-sm md:text-base italic">
-                        <span className="not-italic">💭</span>
-                        <span className="font-semibold text-indigo-300 not-italic">Clue Rationale:</span>
-                        <span>"{spectrumState.clueReasoning}"</span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-center mb-6 text-slate-400 text-lg">
-                    🔮 Waiting for clue-giver to transmit a clue...
                   </div>
                 )}
 
-                {/* Giant Radial Dial */}
                 <RadialDial
                   value={spectrumState.secretTarget}
                   target={spectrumState.phase === 'REVEAL' ? spectrumState.secretTarget : undefined}
@@ -130,45 +149,52 @@ export const TvDisplayStage: React.FC = () => {
                   showAllNeedles={spectrumState.phase === 'REVEAL' || !roomSettings.blindGuessing}
                   meanGuess={spectrumState.roundHistory[0]?.meanGuess}
                   stdDev={spectrumState.roundHistory[0]?.stdDev}
-                  className="scale-110 md:scale-125 my-8"
+                  className="md:scale-110 my-2"
                 />
 
-                {/* Reveal Summary Stats */}
                 {spectrumState.phase === 'REVEAL' && spectrumState.roundHistory[0] && (
-                  <div className="flex flex-wrap items-center justify-center gap-6 md:gap-8 bg-slate-900/90 border border-slate-700 px-8 py-3.5 rounded-2xl shadow-xl mt-6 animate-fade-in">
+                  <div className="card-rail px-8 py-3 flex flex-wrap items-center justify-center gap-8 animate-fade-in">
                     <div className="text-center">
-                      <span className="text-xs text-slate-400 block">Target</span>
-                      <span className="text-2xl font-mono font-black text-rose-400">
+                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Target</span>
+                      <span className="font-mono text-2xl font-bold text-[#c83e2b]">
                         {spectrumState.secretTarget}
                       </span>
                     </div>
                     <div className="text-center">
-                      <span className="text-xs text-slate-400 block">Group Average</span>
-                      <span className="text-2xl font-mono font-black text-sky-400">
+                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Group Avg</span>
+                      <span className="font-mono text-2xl font-bold text-[#2b5b6c]">
                         {spectrumState.roundHistory[0].meanGuess}
                       </span>
                     </div>
                     <div className="text-center">
-                      <span className="text-xs text-slate-400 block">Consensus Spread</span>
-                      <span className="text-2xl font-mono font-black text-amber-400">
+                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Spread</span>
+                      <span className="font-mono text-2xl font-bold text-[#b8811d]">
                         ±{spectrumState.roundHistory[0].stdDev}
                       </span>
                     </div>
                     <div className="text-center">
-                      <span className="text-xs text-slate-400 block">Consensus Bonus</span>
-                      <span className={`text-2xl font-mono font-black ${spectrumState.roundHistory[0].consensusBonus > 0 ? 'text-emerald-400' : 'text-slate-500'}`}>
-                        +{spectrumState.roundHistory[0].consensusBonus} pts
+                      <span className="font-mono text-[10px] uppercase text-[#5b564b] block">Consensus</span>
+                      <span
+                        className={`font-mono text-2xl font-bold ${
+                          spectrumState.roundHistory[0].consensusBonus > 0
+                            ? 'text-[#2b6c5a]'
+                            : 'text-[#8c8473]'
+                        }`}
+                      >
+                        +{spectrumState.roundHistory[0].consensusBonus}
                       </span>
                     </div>
                   </div>
                 )}
               </>
             ) : (
-              <div className="text-center py-12">
-                <div className="text-5xl animate-bounce mb-4">🎮</div>
-                <h2 className="text-3xl font-black text-white mb-2">Ready to Play Spectrum</h2>
-                <p className="text-slate-400 text-base">
-                  Waiting for the host to launch the game...
+              <div className="card-print-lg bg-[#faf6ec] px-10 py-10 text-center">
+                <Gamepad2 className="w-12 h-12 mx-auto mb-3 text-[#c96a42]" strokeWidth={2} />
+                <h2 className="font-display text-4xl font-extrabold uppercase tracking-wider text-[#1f2022]">
+                  Ready to Play Spectrum
+                </h2>
+                <p className="font-mono text-xs text-[#5b564b] mt-1">
+                  Waiting for the host to start the round...
                 </p>
               </div>
             )}
@@ -177,33 +203,35 @@ export const TvDisplayStage: React.FC = () => {
 
         {/* Cipher TV Stage */}
         {roomSettings.gameId === 'cipher' && (
-          <div className="w-full max-w-5xl flex flex-col items-center">
+          <div className="w-full max-w-6xl flex flex-col items-center gap-6">
             {cipherState ? (
               <>
-                <div className="text-center mb-6">
-                  <span className="text-xs uppercase font-bold text-amber-400 bg-amber-950/80 px-3 py-1 rounded-full border border-amber-800">
-                    Round {cipherState.roundNumber} — {cipherState.activeTeamTurn.toUpperCase()} TEAM TURN
+                <div className="text-center flex flex-col items-center gap-3">
+                  <span className="stamp-round text-xs px-3 py-1 bg-white/10">
+                    ROUND {String(cipherState.roundNumber).padStart(2, '0')} &mdash;{' '}
+                    {cipherState.activeTeamTurn.toUpperCase()} TEAM TURN
                   </span>
+
                   {cipherState.currentTurn?.clues.some(c => !!c) && (
-                    <div className="mt-4 flex justify-center gap-4">
+                    <div className="flex justify-center gap-3 flex-wrap">
                       {cipherState.currentTurn.clues.map((c, i) => (
                         <span
                           key={i}
-                          className="px-4 py-2 bg-slate-800 text-white font-black text-lg rounded-xl border border-slate-700 shadow-md"
+                          className="c-clue-slip px-5 py-2.5 font-mono font-bold text-lg uppercase"
                         >
-                          "{c}"
+                          &ldquo;{c}&rdquo;
                         </span>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* Side by side boards (Keywords are hidden with ??? on TV) */}
-                <div className="w-full flex flex-col md:flex-row gap-6">
+                {/* Never show secret keywords on TV */}
+                <div className="w-full flex flex-col md:flex-row gap-5">
                   <CipherBoard
                     team="white"
                     teamName="White Team"
-                    isMyTeam={false} // Never show secret words on TV!
+                    isMyTeam={false}
                     state={cipherState.whiteTeam}
                   />
                   <CipherBoard
@@ -215,11 +243,13 @@ export const TvDisplayStage: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="text-center py-12">
-                <div className="text-5xl animate-bounce mb-4">🕵️‍♂️</div>
-                <h2 className="text-3xl font-black text-white mb-2">Ready to Play Cipher</h2>
-                <p className="text-slate-400 text-base">
-                  Waiting for host to start...
+              <div className="c-card px-10 py-10 text-center">
+                <Radio className="w-12 h-12 mx-auto mb-3 text-[#c83e2b]" strokeWidth={2} />
+                <h2 className="font-display text-4xl font-extrabold uppercase tracking-wider">
+                  Ready to Play Cipher
+                </h2>
+                <p className="font-mono text-xs opacity-70 mt-1">
+                  Waiting for host to open the dossier...
                 </p>
               </div>
             )}
@@ -227,10 +257,10 @@ export const TvDisplayStage: React.FC = () => {
         )}
       </main>
 
-      {/* Bottom Connected Players Tray */}
-      <footer className="w-full flex items-center justify-between border-t border-slate-800 pt-4">
-        <div className="flex items-center gap-3">
-          <span className="text-xs uppercase font-semibold text-slate-400">
+      {/* Bottom Players Strip */}
+      <footer className={`${railBg} px-5 py-2.5 flex items-center justify-between gap-4 flex-wrap`}>
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="font-mono text-[10px] uppercase font-bold opacity-65 tracking-wider">
             Players ({activePlayers.length}):
           </span>
           <div className="flex flex-wrap gap-2">
@@ -242,20 +272,22 @@ export const TvDisplayStage: React.FC = () => {
               return (
                 <div
                   key={p.id}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-xs font-bold border-2 border-[#1f2022] ${
                     hasLockedIn
-                      ? 'bg-emerald-950/80 border-emerald-500 text-emerald-300'
-                      : 'bg-slate-900 border-slate-700 text-slate-200'
+                      ? 'bg-[#d9a441] text-[#1f2022]'
+                      : 'bg-white/80 text-[#1f2022]'
                   }`}
                 >
                   <span>{p.avatar}</span>
                   <span>{p.name}</span>
-                  {hasLockedIn && <span className="text-[10px]">✓</span>}
+                  {hasLockedIn && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
                 </div>
               );
             })}
             {activePlayers.length === 0 && (
-              <span className="text-xs text-slate-500 italic">No phone controllers connected yet</span>
+              <span className="font-mono text-xs opacity-55">
+                No controllers connected yet
+              </span>
             )}
           </div>
         </div>
@@ -263,9 +295,10 @@ export const TvDisplayStage: React.FC = () => {
         <button
           type="button"
           onClick={disconnect}
-          className="text-xs text-slate-500 hover:text-rose-400 transition"
+          className="font-mono text-[11px] uppercase font-bold hover:text-[#c83e2b] inline-flex items-center gap-1 transition"
         >
-          Exit Display Mode ✕
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Exit Display</span>
         </button>
       </footer>
     </div>

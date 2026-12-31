@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Bot, Dices, X } from 'lucide-react';
 import { BotType, GameId, TeamId } from '../../types/network';
 
 interface AddBotModalProps {
@@ -16,24 +17,24 @@ const MODEL_PRESETS = [
   { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
   { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (High Intelligence)' },
   { id: 'gemini-2.0-pro-exp', label: 'Gemini 2.0 Pro Experimental' },
-  { id: 'custom', label: '✏️ Custom Model ID...' }
+  { id: 'custom', label: 'Custom Model ID...' }
 ];
 
 const PERSONA_PRESETS = [
   {
-    label: '🏴‍☠️ Pirate',
+    label: 'Pirate Captain',
     prompt: 'You are an enthusiastic salty pirate captain. View everything through nautical metaphors, plunder, and seafaring lore in your clues and reasonings.'
   },
   {
-    label: '🕵️‍♂️ Detective',
+    label: 'Detective',
     prompt: 'You are a meticulous Victorian detective like Sherlock Holmes. Reason with sharp analytical deduction and formal Victorian flair.'
   },
   {
-    label: '🔬 Sci-Fi AI',
+    label: 'Sci-Fi Mainframe',
     prompt: 'You are a hyper-intelligent mainframe computer. Use technical, robotic calculations and percentage probabilities in your explanations.'
   },
   {
-    label: '☕ Chill Friend',
+    label: 'Chill Friend',
     prompt: 'You are a super laid-back, chill buddy. Speak casually and rely on casual everyday vibes.'
   }
 ];
@@ -67,80 +68,88 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in"
+      className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="bg-slate-900 border border-slate-700 rounded-3xl p-6 md:p-8 flex flex-col max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto"
+        className="card-print-lg bg-[#faf6ec] p-6 md:p-7 flex flex-col max-w-md w-full max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">{botType === 'gemini' ? '🤖' : '🎲'}</span>
-            <h3 className="text-lg font-bold text-white">Add Bot Player</h3>
+        <div className="flex items-center justify-between border-b-2 border-dashed border-[#c9bfa9] pb-3 mb-4">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`w-8 h-8 rounded border-2 border-[#1f2022] flex items-center justify-center text-[#faf6ec] ${
+                botType === 'gemini' ? 'bg-[#2b5b6c]' : 'bg-[#c83e2b]'
+              }`}
+            >
+              {botType === 'gemini' ? <Bot className="w-4 h-4" /> : <Dices className="w-4 h-4" />}
+            </span>
+            <h3 className="font-display text-3xl font-extrabold uppercase tracking-wider text-[#1f2022]">
+              Add Bot Player
+            </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white text-lg font-bold"
+            className="p-1 rounded border-2 border-transparent hover:border-[#1f2022] text-[#5b564b] hover:text-[#1f2022] transition"
+            aria-label="Close"
           >
-            ✕
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Bot Type Selector */}
-        <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800 mb-4">
+        <div className="grid grid-cols-2 gap-2 mb-4">
           <button
             type="button"
             onClick={() => setBotType('gemini')}
-            className={`flex-1 py-2 rounded-lg font-bold text-xs transition flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-3 rounded border-2 font-mono text-xs font-bold uppercase flex items-center justify-center gap-1.5 transition ${
               botType === 'gemini'
-                ? 'bg-indigo-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#2b5b6c] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#1f2022]'
+                : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
             }`}
           >
-            <span>🤖</span> Gemini LLM Bot
+            <Bot className="w-3.5 h-3.5" />
+            <span>Gemini LLM</span>
           </button>
           <button
             type="button"
             onClick={() => setBotType('chaos')}
-            className={`flex-1 py-2 rounded-lg font-bold text-xs transition flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-3 rounded border-2 font-mono text-xs font-bold uppercase flex items-center justify-center gap-1.5 transition ${
               botType === 'chaos'
-                ? 'bg-rose-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#c83e2b] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#1f2022]'
+                : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
             }`}
           >
-            <span>🎲</span> Chaos Bot (Rando)
+            <Dices className="w-3.5 h-3.5" />
+            <span>Chaos Bot</span>
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          {/* Bot Name */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
+            <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b] mb-1">
               Bot Display Name
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={botType === 'gemini' ? 'e.g. Gemini (3-flash) or Sherlock' : 'Rando (Chaos)'}
-              className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-white outline-none transition"
+              placeholder={botType === 'gemini' ? 'e.g. Sherlock or Gemini Flash' : 'Rando (Chaos)'}
+              className="input-print w-full px-3.5 py-2.5 text-sm font-semibold"
             />
           </div>
 
-          {/* Gemini-specific settings */}
           {botType === 'gemini' && (
             <>
-              {/* Per-Bot Model Selection */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
-                  Gemini Model for this Bot
+                <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b] mb-1">
+                  Gemini Model
                 </label>
                 <select
                   value={selectedModel}
                   onChange={(e) => setSelectedModel(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-white outline-none transition"
+                  className="input-print w-full px-3.5 py-2.5 text-sm font-medium"
                 >
                   {MODEL_PRESETS.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -154,29 +163,27 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                     type="text"
                     value={customModel}
                     onChange={(e) => setCustomModel(e.target.value)}
-                    placeholder="e.g. gemini-3-flash-preview or custom/tuned-model"
-                    className="w-full mt-2 bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2 text-xs font-mono text-white outline-none transition"
+                    placeholder="e.g. gemini-3-flash-preview"
+                    className="input-print w-full mt-2 px-3.5 py-2 text-xs font-mono"
                   />
                 )}
               </div>
 
-              {/* Character Persona / System Prompt */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    Character Persona (System Prompt)
+                  <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b]">
+                    Character Persona
                   </label>
-                  <span className="text-[10px] text-slate-500">Optional</span>
+                  <span className="font-mono text-[10px] text-[#7a7160]">Optional</span>
                 </div>
                 <textarea
                   value={systemPrompt}
                   onChange={(e) => setSystemPrompt(e.target.value)}
                   rows={3}
-                  placeholder="e.g. You are an eccentric pirate captain who relates all clues to the seven seas..."
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl p-3 text-xs text-white outline-none transition"
+                  placeholder="e.g. You are an eccentric pirate captain..."
+                  className="input-print w-full p-3 text-xs font-mono"
                 />
 
-                {/* Quick Persona Chips */}
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {PERSONA_PRESETS.map((preset) => (
                     <button
@@ -186,7 +193,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                         setSystemPrompt(preset.prompt);
                         if (!name) setName(preset.label);
                       }}
-                      className="text-[10px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+                      className="font-mono text-[10px] font-bold px-2 py-1 rounded bg-[#ede5d4] hover:bg-[#d9a441] border border-[#1f2022] text-[#1f2022] transition"
                     >
                       {preset.label}
                     </button>
@@ -196,28 +203,26 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
             </>
           )}
 
-          {/* Chaos Bot info */}
           {botType === 'chaos' && (
-            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
-              <span className="font-bold text-amber-400 block mb-1">🎲 Zero API Key Needed</span>
-              Chaos Bot guesses purely on blind luck and gives hilarious deadpan excuses for its dials and clues.
+            <div className="p-3 rounded bg-[#fceae7] border-[1.5px] border-[#c83e2b]/60 font-mono text-[11px] text-[#6d322a]">
+              <strong className="block mb-1 text-[#8d2416]">Zero API Key Needed</strong>
+              Chaos Bot guesses purely on blind luck with deadpan excuses.
             </div>
           )}
 
-          {/* Cipher Team Picker */}
           {gameId === 'cipher' && (
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
+              <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b] mb-1">
                 Assign to Team
               </label>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setTeam('white')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold border transition ${
+                  className={`py-2 rounded border-2 font-mono text-xs font-bold uppercase transition ${
                     team === 'white'
-                      ? 'bg-slate-100 text-slate-950 border-white shadow'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                      ? 'bg-white text-[#1f2022] border-[#1f2022] shadow-[2px_2px_0_#1f2022]'
+                      : 'bg-[#ede5d4] text-[#5b564b] border-[#b8ae99]'
                   }`}
                 >
                   White Team
@@ -225,10 +230,10 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setTeam('black')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold border transition ${
+                  className={`py-2 rounded border-2 font-mono text-xs font-bold uppercase transition ${
                     team === 'black'
-                      ? 'bg-slate-800 text-amber-400 border-amber-500/80 shadow'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                      ? 'bg-[#1f2022] text-[#f3ede0] border-[#1f2022] shadow-[2px_2px_0_#c83e2b]'
+                      : 'bg-[#ede5d4] text-[#5b564b] border-[#b8ae99]'
                   }`}
                 >
                   Black Team
@@ -237,18 +242,18 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-2 pt-3 border-t border-slate-800 mt-1">
+          <div className="flex items-center gap-2 pt-3 border-t-2 border-dashed border-[#c9bfa9] mt-1">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
+              className="btn-stamp px-4 py-2 bg-[#ede5d4] text-[#1f2022] text-sm"
             >
               Cancel
             </button>
-            <div className="flex-1"></div>
+            <div className="flex-1" />
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition"
+              className="btn-stamp px-5 py-2 bg-[#d9a441] text-[#1f2022] text-base"
             >
               Add {botType === 'gemini' ? 'AI Bot' : 'Chaos Bot'}
             </button>
