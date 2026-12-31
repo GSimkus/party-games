@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } f
 import { Eraser, PaintBucket, Pen, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { SketchStroke } from '../../types/sketch';
 import { floodFillCanvas } from './floodFill';
+import { audio } from '../../utils/audioService';
 
 export const SKETCH_PAPER_BG = '#fffdf8';
 
@@ -248,6 +249,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       if (!pt) return;
 
       if (tool === 'fill') {
+        audio.playBucketSplat();
         const fillAction: SketchStroke = {
           kind: 'fill',
           color,
@@ -300,6 +302,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
 
     const handleUndo = () => {
       if (readOnly || !onChange || strokes.length === 0) return;
+      audio.playUndo();
       onChange(strokes.slice(0, -1));
     };
 

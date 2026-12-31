@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Bot, Check, Cpu, Dices, Gamepad2, Gauge, LogOut, MessageSquareQuote, Pencil, Play, Plus, Radio, Settings, X } from 'lucide-react';
+import { Bot, Check, Cpu, Dices, Gamepad2, Gauge, LogOut, MessageSquareQuote, Music, Pencil, Play, Plus, Radio, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
 import { SketchCanvas } from '../../games/sketch/SketchCanvas';
 import { getCurrentStepKind, getLastDrawingEntry } from '../../games/sketch/sketchLogic';
 import { BRAND } from '../../config/brand';
+import { audio, MusicScene } from '../../utils/audioService';
 import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
 import type { GameId } from '../../types/network';
@@ -43,6 +44,36 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showBotModal, setShowBotModal] = useState<boolean>(false);
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
+  const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
+  const [musicOn, setMusicOn] = useState<boolean>(() => audio.isMusicEnabled());
+
+  useEffect(() => {
+    const scene: MusicScene = spectrumState
+      ? 'spectrum'
+      : cipherState
+      ? 'cipher'
+      : sketchState
+      ? 'sketch'
+      : 'lobby';
+    audio.setMusicEnabled(musicOn);
+    if (musicOn) {
+      audio.startMusic(scene);
+    } else {
+      audio.stopMusic();
+    }
+  }, [musicOn, spectrumState, cipherState, sketchState]);
+
+  const toggleMusic = () => {
+    const next = !musicOn;
+    setMusicOn(next);
+    audio.setMusicEnabled(next);
+  };
+
+  const toggleSfx = () => {
+    const next = !sfxOn;
+    setSfxOn(next);
+    audio.setEnabled(next);
+  };
 
   useEffect(() => {
     if (roomCode) {
@@ -95,14 +126,35 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               TV LOBBY
             </span>
           </div>
-          <button
-            type="button"
-            onClick={disconnect}
-            className="btn-stamp bg-[#c83e2b] text-[#faf6ec] px-4 py-2 text-sm inline-flex items-center gap-1.5"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Exit Display</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleMusic}
+              className={`btn-stamp px-3 py-2 text-xs inline-flex items-center gap-1.5 ${
+                musicOn ? 'bg-[#d9a441] text-[#1f2022]' : 'bg-[#faf6ec] text-[#1f2022]'
+              }`}
+              title={musicOn ? 'Mute TV music' : 'Play TV music'}
+            >
+              <Music className="w-4 h-4" />
+              <span className="hidden sm:inline">{musicOn ? 'Music On' : 'Music'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleSfx}
+              className="btn-stamp bg-[#faf6ec] text-[#1f2022] px-2.5 py-2 text-xs"
+              title={sfxOn ? 'Mute SFX' : 'Enable SFX'}
+            >
+              {sfxOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={disconnect}
+              className="btn-stamp bg-[#c83e2b] text-[#faf6ec] px-4 py-2 text-sm inline-flex items-center gap-1.5"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Exit Display</span>
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 flex flex-col items-center justify-center my-6 gap-7">

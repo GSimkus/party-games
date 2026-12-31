@@ -30,6 +30,7 @@ import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
 import { localBotService, LocalBotState } from '../../services/localBotService';
 import { APP_PROTOCOL, BRAND } from '../../config/brand';
+import { audio } from '../../utils/audioService';
 
 const AVATARS = ['🧠', '🦊', '🐯', '🐙', '🚀', '💎', '🍕', '🍄', '🦄', '⚡', '🦉', '🎨'];
 const COLORS = [
@@ -425,7 +426,11 @@ export const LobbyView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => updateLocalPlayer({ ready: !isMyReady })}
+                onClick={() => {
+                  const next = !isMyReady;
+                  if (next) audio.playReadyUp();
+                  updateLocalPlayer({ ready: next });
+                }}
                 className={`btn-stamp px-5 py-2 text-base flex items-center gap-1.5 ${
                   isMyReady
                     ? 'bg-[#2e6f56] text-[#faf6ec]'
@@ -860,7 +865,10 @@ export const LobbyView: React.FC = () => {
               {canControlLobby ? (
                 <button
                   type="button"
-                  onClick={startActiveGame}
+                  onClick={() => {
+                    audio.playGameStart();
+                    startActiveGame();
+                  }}
                   disabled={!allReady}
                   title={!allReady ? 'Waiting for all players to Ready Up' : undefined}
                   className="btn-stamp bg-[#d9a441] text-[#1f2022] px-8 py-3 text-xl"

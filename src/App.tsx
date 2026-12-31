@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, LogOut, Radio, Gauge, Pencil, SunMedium } from 'lucide-react';
+import { ArrowLeft, LogOut, Music, Radio, Gauge, Pencil, SunMedium, Volume2, VolumeX } from 'lucide-react';
 import { NetworkProvider, useNetwork } from './network/NetworkContext';
 import { LobbyView } from './components/lobby/LobbyView';
 import { TvDisplayStage } from './components/display/TvDisplayStage';
@@ -7,6 +7,7 @@ import { SpectrumGame } from './games/spectrum/SpectrumGame';
 import { CipherGame } from './games/cipher/CipherGame';
 import { SketchGame } from './games/sketch/SketchGame';
 import { useWakeLock } from './utils/useWakeLock';
+import { audio, MusicScene } from './utils/audioService';
 import { APP_PROTOCOL, BRAND } from './config/brand';
 
 export type CipherTheme = 'manila' | 'dark';
@@ -26,11 +27,43 @@ const GameRouter: React.FC = () => {
   const [cipherTheme, setCipherTheme] = useState<CipherTheme>(() => {
     return localStorage.getItem(APP_PROTOCOL.storageKeys.cipherTheme) === 'dark' ? 'dark' : 'manila';
   });
+  const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
+  const [musicOn, setMusicOn] = useState<boolean>(() => audio.isMusicEnabled());
 
   // Keep browser tab title synced with the centralized brand config
   useEffect(() => {
     document.title = BRAND.pageTitle;
   }, []);
+
+  // Switch procedural music scene automatically when music is enabled
+  useEffect(() => {
+    if (localPlayer?.role === 'spectator_tv') return;
+    const scene: MusicScene = spectrumState
+      ? 'spectrum'
+      : cipherState
+      ? 'cipher'
+      : sketchState
+      ? 'sketch'
+      : 'lobby';
+    audio.setMusicEnabled(musicOn);
+    if (musicOn) {
+      audio.startMusic(scene);
+    } else {
+      audio.stopMusic();
+    }
+  }, [musicOn, spectrumState, cipherState, sketchState, localPlayer?.role]);
+
+  const toggleSfx = () => {
+    const next = !sfxOn;
+    setSfxOn(next);
+    audio.setEnabled(next);
+  };
+
+  const toggleMusic = () => {
+    const next = !musicOn;
+    setMusicOn(next);
+    audio.setMusicEnabled(next);
+  };
 
   // Prevent host smartphone from sleeping and dropping the WebRTC room
   const wakeLockActive = useWakeLock(isHost && !!roomCode);
@@ -99,6 +132,26 @@ const GameRouter: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleMusic}
+              className={`font-mono font-semibold text-[11px] px-2 py-1 rounded border border-current/25 inline-flex items-center gap-1 transition ${
+                musicOn ? 'bg-[#d9a441] text-[#1f2022] border-[#1f2022]' : 'opacity-70 hover:opacity-100'
+              }`}
+              title={musicOn ? 'Mute background music' : 'Play background music'}
+              aria-label="Toggle music"
+            >
+              <Music className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleSfx}
+              className="font-mono font-semibold text-[11px] px-2 py-1 rounded border border-current/25 inline-flex items-center gap-1 opacity-80 hover:opacity-100 transition"
+              title={sfxOn ? 'Mute sound effects' : 'Enable sound effects'}
+              aria-label="Toggle sound effects"
+            >
+              {sfxOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
             {isHost && (
               <button
                 type="button"

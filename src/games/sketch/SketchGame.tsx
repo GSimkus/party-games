@@ -20,6 +20,7 @@ import { SketchCanvas, SketchCanvasHandle, renderStrokesToWebP } from './SketchC
 import { buildChaosDoodle } from './doodleLibrary';
 import { CHAOS_CAPTIONS } from './sketchPrompts';
 import { sketchBotService } from '../../services/sketchBotService';
+import { audio } from '../../utils/audioService';
 import {
   getAssignedChain,
   getCurrentStepKind,
@@ -80,6 +81,7 @@ export const SketchGame: React.FC = () => {
 
     const handleSubmitDrawing = () => {
       if (!assignedChain || draftStrokes.length === 0) return;
+      audio.playSketchSubmit();
       const imageDataUrl = canvasRef.current?.exportWebP(448, 0.72) || undefined;
       dispatchSketchAction({
         type: 'SUBMIT_DRAWING',
@@ -93,6 +95,7 @@ export const SketchGame: React.FC = () => {
     const handleSubmitCaption = (e: React.FormEvent) => {
       e.preventDefault();
       if (!assignedChain || !captionInput.trim()) return;
+      audio.playSketchSubmit();
       dispatchSketchAction({
         type: 'SUBMIT_CAPTION',
         chainId: assignedChain.id,
@@ -323,6 +326,7 @@ export const SketchGame: React.FC = () => {
     const handleSubmitBluff = (e: React.FormEvent) => {
       e.preventDefault();
       if (!bluffInput.trim() || isExcluded || hasBluffed) return;
+      audio.playSketchSubmit();
       dispatchSketchAction({
         type: 'SUBMIT_BLUFF',
         chainId: activeChain.id,

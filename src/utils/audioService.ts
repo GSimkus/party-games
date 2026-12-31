@@ -1,174 +1,411 @@
-// Zero-asset Web Audio API sound generator for party game effects
+// Zero-asset Web Audio API SFX & procedural music engine with drop-in custom asset support.
+// To override any sound with your own recording later, place the file in public/audio/sfx/<id>.mp3
+// (or public/audio/music/<scene>.mp3) and list its path in CUSTOM_SFX_URLS / CUSTOM_MUSIC_URLS.
+
+export type MusicScene = 'lobby' | 'spectrum' | 'cipher' | 'sketch';
+
+const CUSTOM_SFX_URLS: Partial<Record<string, string>> = {};
+const CUSTOM_MUSIC_URLS: Partial<Record<MusicScene, string>> = {};
+
 class AudioService {
   private ctx: AudioContext | null = null;
-  private enabled: boolean = true;
+  private masterGain: GainNode | null = null;
+  private sfxEnabled: boolean = true;
+  private musicEnabled: boolean = false;
+  private volume: number = 0.55;
+  private musicTimer: ReturnType<typeof setInterval> | null = null;
+  private currentScene: MusicScene | null = null;
+  private musicStep: number = 0;
+  private customMusicEl: HTMLAudioElement | null = null;
 
-  private initContext() {
-    if (!this.ctx && typeof window !== 'undefined') {
+  private initContext(): boolean {
+    if (typeof window === 'undefined') return false;
+    if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-      }
+      if (!AudioCtx) return false;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.volume;
+      this.masterGain.connect(this.ctx.destination);
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
+    return true;
   }
 
   public setEnabled(enabled: boolean) {
-    this.enabled = enabled;
+    this.sfxEnabled = enabled;
   }
 
   public isEnabled(): boolean {
-    return this.enabled;
+    return this.sfxEnabled;
   }
 
-  // Dial rotation subtle click
-  public playTick(pitchMultiplier = 1) {
-    if (!this.enabled) return;
-    try {
-      this.initContext();
-      if (!this.ctx) return;
-
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(600 * pitchMultiplier, this.ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(120, this.ctx.currentTime + 0.03);
-
-      gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.03);
-
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.035);
-    } catch {
-      // Audio playback fails silently if user hasn't interacted yet
+  public setMusicEnabled(enabled: boolean) {
+    this.musicEnabled = enabled;
+    if (!enabled) {
+      this.stopMusicLoopOnly();
+    } else if (this.currentScene) {
+      this.startMusic(this.currentScene);
     }
   }
 
-  // Dial lock-in confirm sound
-  public playLockIn() {
-    if (!this.enabled) return;
+  public isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  public setVolume(vol: number) {
+    this.volume = Math.max(0, Math.min(1, vol));
+    if (this.masterGain) this.masterGain.gain.value = this.volume;
+    if (this.customMusicEl) this.customMusicEl.volume = this.volume * 0.5;
+  }
+
+  public getVolume(): number {
+    return this.volume;
+  }
+
+  private playCustomSfx(id: string): boolean {
+    const url = CUSTOM_SFX_URLS[id];
+    if (!url || typeof Audio === 'undefined') return false;
     try {
-      this.initContext();
-      if (!this.ctx) return;
-
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(320, this.ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(640, this.ctx.currentTime + 0.08);
-
-      gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.12);
-
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.13);
+      const el = new Audio(url);
+      el.volume = this.volume;
+      el.play().catch(() => {});
+      return true;
     } catch {
-      // Ignore
+      return false;
     }
   }
 
-  // Visor opening dramatic whoosh
-  public playVisorOpen() {
-    if (!this.enabled) return;
-    try {
-      this.initContext();
-      if (!this.ctx) return;
+  private note(
+    freq: number,
+    dur: number,
+    type: OscillatorType = 'triangle',
+    vol = 0.2,
+    offset = 0
+  ) {
+    if (!this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime + offset;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g);
+    g.connect(this.masterGain);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
 
-      // Filtered noise sweep
-      const bufferSize = this.ctx.sampleRate * 0.4;
-      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = Math.random() * 2 - 1;
+  private noise(
+    dur: number,
+    filterFreq = 1200,
+    filterType: BiquadFilterType = 'bandpass',
+    vol = 0.2,
+    offset = 0,
+    endFreq?: number
+  ) {
+    if (!this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime + offset;
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = filterType;
+    f.frequency.setValueAtTime(filterFreq, t);
+    if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.masterGain);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+
+  // ==================== PROCEDURAL MUSIC LOOPS ====================
+  private stopMusicLoopOnly() {
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    if (this.customMusicEl) {
+      this.customMusicEl.pause();
+      this.customMusicEl = null;
+    }
+  }
+
+  public stopMusic() {
+    this.stopMusicLoopOnly();
+    this.currentScene = null;
+  }
+
+  public startMusic(scene: MusicScene) {
+    this.currentScene = scene;
+    if (!this.musicEnabled) return;
+    this.stopMusicLoopOnly();
+
+    const customUrl = CUSTOM_MUSIC_URLS[scene];
+    if (customUrl && typeof Audio !== 'undefined') {
+      try {
+        const el = new Audio(customUrl);
+        el.loop = true;
+        el.volume = this.volume * 0.5;
+        el.play().catch(() => {});
+        this.customMusicEl = el;
+        return;
+      } catch {
+        // Fall through to procedural loop
       }
-
-      const noise = this.ctx.createBufferSource();
-      noise.buffer = buffer;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(200, this.ctx.currentTime);
-      filter.frequency.exponentialRampToValueAtTime(2400, this.ctx.currentTime + 0.35);
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.38);
-
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.ctx.destination);
-
-      noise.start();
-      noise.stop(this.ctx.currentTime + 0.4);
-    } catch {
-      // Ignore
     }
+
+    if (!this.initContext()) return;
+    this.musicStep = 0;
+
+    const patterns: Record<MusicScene, { ms: number; fn: (s: number) => void }> = {
+      lobby: {
+        ms: 290,
+        fn: (s) => {
+          const bass = [196, 0, 196, 0, 247, 0, 220, 0];
+          const marimba = [392, 494, 587, 0, 494, 440, 392, 330];
+          if (bass[s % 8]) this.note(bass[s % 8], 0.22, 'triangle', 0.11);
+          if (marimba[s % 8]) this.note(marimba[s % 8], 0.16, 'sine', 0.09);
+          if (s % 2 === 1) this.noise(0.04, 3400, 'highpass', 0.022);
+        }
+      },
+      spectrum: {
+        ms: 350,
+        fn: (s) => {
+          if (s % 8 === 0) [261.6, 329.6, 392, 493.9].forEach((f) => this.note(f, 1.3, 'sine', 0.045));
+          if (s % 8 === 4) [293.7, 349.2, 440, 523.3].forEach((f) => this.note(f, 1.3, 'sine', 0.045));
+          if (s % 2 === 0) this.noise(0.06, 2200, 'bandpass', 0.03);
+        }
+      },
+      // Jazz Noir: walking upright bass, smoky Dm9/A9 Rhodes voicings, brushed ride swing
+      cipher: {
+        ms: 340,
+        fn: (s) => {
+          const walk = [146.83, 0, 174.61, 164.81, 130.81, 0, 110.0, 123.47];
+          const f = walk[s % 8];
+          if (f) {
+            this.note(f, 0.3, 'triangle', 0.16);
+            this.note(f * 0.5, 0.28, 'sine', 0.11);
+          }
+          if (s % 16 === 0) [293.66, 349.23, 440.0, 523.25, 659.25].forEach((n) => this.note(n, 2.2, 'sine', 0.032));
+          if (s % 16 === 8) [220.0, 277.18, 329.63, 392.0, 493.88].forEach((n) => this.note(n, 2.2, 'sine', 0.028));
+          if (s % 2 === 0) this.noise(0.06, 5200, 'highpass', 0.032);
+          if (s % 4 === 3) this.noise(0.04, 6200, 'highpass', 0.024, 0.1);
+        }
+      },
+      sketch: {
+        ms: 240,
+        fn: (s) => {
+          const mel = [523.3, 659.3, 587.3, 784, 659.3, 523.3, 440, 493.9];
+          const b = [261.6, 0, 196, 0];
+          if (mel[s % 8] && s % 3 !== 2) this.note(mel[s % 8], 0.14, 'triangle', 0.085);
+          if (b[s % 4]) this.note(b[s % 4], 0.16, 'sine', 0.095);
+          if (s % 2 === 1) this.noise(0.035, 3800, 'bandpass', 0.035);
+        }
+      }
+    };
+
+    const p = patterns[scene];
+    p.fn(this.musicStep++);
+    this.musicTimer = setInterval(() => p.fn(this.musicStep++), p.ms);
   }
 
-  // High score / bullseye victory fanfare
-  public playFanfare() {
-    if (!this.enabled) return;
+  // ==================== TACTILE SFX ====================
+
+  // Lobby: warm wood chime
+  public playPlayerJoin() {
+    if (!this.sfxEnabled || this.playCustomSfx('player-join')) return;
     try {
-      this.initContext();
-      if (!this.ctx) return;
+      if (!this.initContext()) return;
+      this.note(523.3, 0.12, 'sine', 0.2);
+      this.note(659.3, 0.2, 'sine', 0.2, 0.07);
+    } catch { /* ignore */ }
+  }
 
-      const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
-      notes.forEach((freq, idx) => {
-        const osc = this.ctx!.createOscillator();
-        const gain = this.ctx!.createGain();
+  // Abstract pump-action slide-rack CHK-CLACK (used for Ready Up & Sketch Submit)
+  public playReadyUp() {
+    if (!this.sfxEnabled || this.playCustomSfx('ready-up')) return;
+    try {
+      if (!this.initContext()) return;
+      this.noise(0.045, 2900, 'bandpass', 0.52, 0, 1400);
+      this.note(180, 0.055, 'triangle', 0.34, 0);
+      this.noise(0.055, 1900, 'bandpass', 0.58, 0.095, 900);
+      this.note(115, 0.11, 'sine', 0.45, 0.095);
+      this.noise(0.025, 4200, 'highpass', 0.28, 0.105);
+    } catch { /* ignore */ }
+  }
 
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, this.ctx!.currentTime + idx * 0.08);
+  public playSketchSubmit() {
+    this.playReadyUp();
+  }
 
-        gain.gain.setValueAtTime(0.15, this.ctx!.currentTime + idx * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx!.currentTime + idx * 0.08 + 0.3);
-
-        osc.connect(gain);
-        gain.connect(this.ctx!.destination);
-
-        osc.start(this.ctx!.currentTime + idx * 0.08);
-        osc.stop(this.ctx!.currentTime + idx * 0.08 + 0.35);
+  // 3-2-1 race start bells + GO chord chime
+  public playGameStart() {
+    if (!this.sfxEnabled || this.playCustomSfx('game-start')) return;
+    try {
+      if (!this.initContext()) return;
+      [0, 0.42, 0.84].forEach((offset) => {
+        this.note(659.25, 0.22, 'triangle', 0.26, offset);
+        this.note(1318.5, 0.16, 'sine', 0.12, offset);
       });
-    } catch {
-      // Ignore
-    }
+      [1046.5, 1318.5, 1567.98].forEach((f) => {
+        this.note(f, 0.65, 'triangle', 0.2, 1.28);
+      });
+    } catch { /* ignore */ }
   }
 
-  // Intercept token alert / chime
-  public playInterceptAlert() {
-    if (!this.enabled) return;
+  // Guess Goblin dice rattle + cheeky boing
+  public playGoblinChaos() {
+    if (!this.sfxEnabled || this.playCustomSfx('goblin-chaos')) return;
     try {
-      this.initContext();
-      if (!this.ctx) return;
+      if (!this.initContext() || !this.ctx || !this.masterGain) return;
+      for (let i = 0; i < 4; i++) this.noise(0.03, 2400 + i * 350, 'bandpass', 0.24, i * 0.045);
+      const t = this.ctx.currentTime + 0.18;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(220, t);
+      o.frequency.exponentialRampToValueAtTime(620, t + 0.16);
+      g.gain.setValueAtTime(0.24, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      o.connect(g);
+      g.connect(this.masterGain);
+      o.start(t);
+      o.stop(t + 0.23);
+    } catch { /* ignore */ }
+  }
 
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+  // Mechanical ratchet / spinning clack (no boop!)
+  public playTick(pitchMultiplier = 1) {
+    if (!this.sfxEnabled || this.playCustomSfx('dial-tick')) return;
+    try {
+      if (!this.initContext()) return;
+      this.noise(0.022, Math.max(1200, Math.min(4800, 2600 * pitchMultiplier)), 'bandpass', 0.36);
+    } catch { /* ignore */ }
+  }
 
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(440, this.ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.15);
+  // Solid metal latch snap + spring settle (no boop!)
+  public playLockIn() {
+    if (!this.sfxEnabled || this.playCustomSfx('lock-in')) return;
+    try {
+      if (!this.initContext()) return;
+      this.noise(0.02, 3800, 'highpass', 0.42, 0);
+      this.noise(0.04, 900, 'bandpass', 0.45, 0.012);
+      this.note(190, 0.045, 'square', 0.12, 0.012);
+      this.noise(0.018, 4600, 'highpass', 0.22, 0.062);
+    } catch { /* ignore */ }
+  }
 
-      gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+  // Mechanical shutter whoosh
+  public playVisorOpen() {
+    if (!this.sfxEnabled || this.playCustomSfx('visor-open')) return;
+    try {
+      if (!this.initContext()) return;
+      this.noise(0.38, 220, 'bandpass', 0.28, 0, 2400);
+    } catch { /* ignore */ }
+  }
 
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
+  // Victory / bullseye fanfare (also used for Cipher intercept success!)
+  public playFanfare() {
+    if (!this.sfxEnabled || this.playCustomSfx('bullseye')) return;
+    try {
+      if (!this.initContext()) return;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this.note(f, 0.34, 'triangle', 0.24, i * 0.075);
+      });
+    } catch { /* ignore */ }
+  }
 
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.26);
-    } catch {
-      // Ignore
-    }
+  public playInterceptAlert() {
+    this.playFanfare();
+  }
+
+  // Rapid Morse telegraph for G (--.), D (-..), S (...)
+  public playClueTransmit() {
+    if (!this.sfxEnabled || this.playCustomSfx('clue-transmit')) return;
+    try {
+      if (!this.initContext()) return;
+      const dit = 0.048;
+      const dah = 0.135;
+      const symGap = 0.04;
+      const charGap = 0.11;
+      const seq = [dah, dah, dit, -1, dah, dit, dit, -1, dit, dit, dit];
+      let cursor = 0;
+      seq.forEach((d) => {
+        if (d === -1) {
+          cursor += charGap;
+          return;
+        }
+        this.note(740, d, 'sine', 0.22, cursor);
+        this.note(1480, d * 0.9, 'sine', 0.04, cursor);
+        cursor += d + symGap;
+      });
+    } catch { /* ignore */ }
+  }
+
+  // Classic two-tone game-show buzzer (used for Cipher miscomm & Doodle-Lie fooled!)
+  public playMiscomm() {
+    if (!this.sfxEnabled || this.playCustomSfx('miscomm')) return;
+    try {
+      if (!this.initContext()) return;
+      const pair: [number, number][] = [[165, 0], [130.8, 0.19]];
+      pair.forEach(([freq, off]) => {
+        this.note(freq, 0.16, 'sawtooth', 0.18, off);
+        this.note(freq * 1.03, 0.16, 'sawtooth', 0.14, off);
+      });
+    } catch { /* ignore */ }
+  }
+
+  public playFooled() {
+    this.playMiscomm();
+  }
+
+  // Bucket fill soft paint pop
+  public playBucketSplat() {
+    if (!this.sfxEnabled || this.playCustomSfx('bucket-splat')) return;
+    try {
+      if (!this.initContext() || !this.ctx || !this.masterGain) return;
+      const t = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(420, t);
+      o.frequency.exponentialRampToValueAtTime(140, t + 0.11);
+      g.gain.setValueAtTime(0.28, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      o.connect(g);
+      g.connect(this.masterGain);
+      o.start(t);
+      o.stop(t + 0.13);
+    } catch { /* ignore */ }
+  }
+
+  // Quick eraser zip
+  public playUndo() {
+    if (!this.sfxEnabled || this.playCustomSfx('undo')) return;
+    try {
+      if (!this.initContext()) return;
+      this.noise(0.12, 2400, 'bandpass', 0.22, 0, 700);
+    } catch { /* ignore */ }
+  }
+
+  // Upbeat ta-da reveal
+  public playTruthReveal() {
+    if (!this.sfxEnabled || this.playCustomSfx('truth-reveal')) return;
+    try {
+      if (!this.initContext()) return;
+      [440, 554.4, 659.3, 880].forEach((f, i) => this.note(f, 0.3, 'triangle', 0.2, i * 0.06));
+    } catch { /* ignore */ }
   }
 }
 

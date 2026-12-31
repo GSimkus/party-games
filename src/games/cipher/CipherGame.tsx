@@ -101,7 +101,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
   const handleCluesSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (clueInputs.some(c => !c.trim())) return;
-    audio.playLockIn();
+    audio.playClueTransmit();
     dispatchCipherAction({
       type: 'SUBMIT_CLUES',
       clues: [clueInputs[0].trim(), clueInputs[1].trim(), clueInputs[2].trim()]
@@ -130,7 +130,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
       currentTurn.secretCode,
       myTeamState.keywords
     );
-    audio.playLockIn();
+    audio.playClueTransmit();
     dispatchCipherAction({
       type: 'SUBMIT_CLUES',
       clues: result.clues
