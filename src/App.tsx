@@ -16,6 +16,7 @@ const GameRouter: React.FC = () => {
   const {
     roomCode,
     localPlayer,
+    players,
     spectrumState,
     cipherState,
     sketchState,
@@ -36,9 +37,15 @@ const GameRouter: React.FC = () => {
     document.title = BRAND.pageTitle;
   }, []);
 
-  // Switch procedural music scene automatically when music is enabled
+  const hasTvDisplay = players.some((p) => p.role === 'spectator_tv' && p.connected);
+
+  // Switch procedural music scene automatically when music is enabled (silenced on phones when a TV Display is present)
   useEffect(() => {
     if (localPlayer?.role === 'spectator_tv') return;
+    if (hasTvDisplay) {
+      audio.stopMusic();
+      return;
+    }
     const scene: MusicScene = spectrumState
       ? 'spectrum'
       : cipherState
@@ -52,7 +59,7 @@ const GameRouter: React.FC = () => {
     } else {
       audio.stopMusic();
     }
-  }, [musicOn, spectrumState, cipherState, sketchState, localPlayer?.role]);
+  }, [musicOn, hasTvDisplay, spectrumState, cipherState, sketchState, localPlayer?.role]);
 
   const toggleSfx = () => {
     const next = !sfxOn;
@@ -133,17 +140,19 @@ const GameRouter: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleMusic}
-              className={`font-mono font-semibold text-[11px] px-2 py-1 rounded border border-current/25 inline-flex items-center gap-1 transition ${
-                musicOn ? 'bg-[#d9a441] text-[#1f2022] border-[#1f2022]' : 'opacity-70 hover:opacity-100'
-              }`}
-              title={musicOn ? 'Mute background music' : 'Play background music'}
-              aria-label="Toggle music"
-            >
-              <Music className="w-3.5 h-3.5" />
-            </button>
+            {!hasTvDisplay && (
+              <button
+                type="button"
+                onClick={toggleMusic}
+                className={`font-mono font-semibold text-[11px] px-2 py-1 rounded border border-current/25 inline-flex items-center gap-1 transition ${
+                  musicOn ? 'bg-[#d9a441] text-[#1f2022] border-[#1f2022]' : 'opacity-70 hover:opacity-100'
+                }`}
+                title={musicOn ? 'Mute background music' : 'Play background music'}
+                aria-label="Toggle music"
+              >
+                <Music className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleSfx}

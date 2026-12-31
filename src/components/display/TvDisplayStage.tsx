@@ -48,7 +48,8 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   const [showBotModal, setShowBotModal] = useState<boolean>(false);
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
   const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
-  const [musicOn, setMusicOn] = useState<boolean>(() => audio.isMusicEnabled());
+  // In display mode, the TV owns background music (starts on first user gesture if autoplay is blocked)
+  const [musicOn, setMusicOn] = useState<boolean>(true);
 
   useEffect(() => {
     const scene: MusicScene = spectrumState
