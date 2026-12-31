@@ -35,7 +35,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     cipherState,
     localPlayer,
     players,
-    isHost,
+    canControlLobby,
     dispatchCipherAction
   } = useNetwork();
 
@@ -294,7 +294,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
             {winner === 'tie' ? 'Deadlock — Tie!' : `${winner} Team Wins`}
           </h2>
           <p className="font-mono text-xs opacity-75 mt-1">{winReason}</p>
-          {isHost && (
+          {canControlLobby && (
             <button
               type="button"
               onClick={() => dispatchCipherAction({ type: 'RESET_CIPHER' })}
@@ -399,7 +399,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                     <p className="font-mono text-xs opacity-70 max-w-md">
                       Review past clue slips above and prepare to decode or intercept the signal.
                     </p>
-                    {isHost && (
+                    {canControlLobby && (
                       <button
                         type="button"
                         onClick={handleChaosClues}
@@ -510,7 +510,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                 {!isEncryptor && !isMyTeamTurn && roundNumber === 1 && (
                   <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2">
                     <span><strong>Round 1:</strong> No interceptions yet — wait for {activeTeamTurn.toUpperCase()} team to decrypt and log their first clues!</span>
-                    {isHost && !currentTurn.decryptGuess && (
+                    {canControlLobby && !currentTurn.decryptGuess && (
                       <button
                         type="button"
                         onClick={handleChaosFillMissingGuesses}
@@ -526,7 +526,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                 {!isEncryptor && myGuessAlreadyLocked && (
                   <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2.5">
                     <span><strong>Guess logged.</strong> Waiting for the other team to submit...</span>
-                    {isHost && (
+                    {canControlLobby && (
                       <button
                         type="button"
                         onClick={handleChaosFillMissingGuesses}
@@ -546,7 +546,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                         ? 'Your teammates are decrypting your Round 1 signal (no intercepts yet)...'
                         : 'Teammates and opponents are decoding your signal. Stand by...'}
                     </span>
-                    {isHost && ((roundNumber > 1 && !currentTurn.interceptGuess) || !currentTurn.decryptGuess) && (
+                    {canControlLobby && ((roundNumber > 1 && !currentTurn.interceptGuess) || !currentTurn.decryptGuess) && (
                       <button
                         type="button"
                         onClick={handleChaosFillMissingGuesses}
@@ -609,7 +609,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                   </div>
                 </div>
 
-                {isHost && (
+                {canControlLobby && (
                   <button
                     type="button"
                     onClick={() => dispatchCipherAction({ type: 'NEXT_CIPHER_ROUND' })}

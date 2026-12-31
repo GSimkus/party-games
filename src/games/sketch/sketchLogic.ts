@@ -48,7 +48,13 @@ export function initSketchGameState(
 ): SketchGameState {
   const active = getActiveSketchPlayers(players);
   const playerOrder = shuffle(active.map((p) => p.id));
-  const stepSchedule = getStepSchedule(mode);
+  // With exactly 2 players, a 3-step chain forces Step 2 back onto Step 0's author.
+  // Cap at 2 steps (['draw', 'caption']) for N=2 so neither player sees their own chain twice.
+  const baseSchedule = getStepSchedule(mode);
+  const stepSchedule =
+    playerOrder.length === 2 && baseSchedule.length > 2
+      ? baseSchedule.slice(0, 2)
+      : baseSchedule;
   const prompts = dealUniquePrompts(Math.max(1, playerOrder.length));
 
   const chains: SketchChain[] = playerOrder.map((ownerId, idx) => {
@@ -150,17 +156,18 @@ export function getFinaleArtistId(chain: SketchChain): string | null {
 export function getExpectedBluffers(state: SketchGameState, chain: SketchChain): string[] {
   const artistId = getFinaleArtistId(chain);
   const originAuthorId = chain.entries[0]?.authorId;
+  const firstDrawerId = chain.entries[1]?.kind === 'draw' ? chain.entries[1].authorId : undefined;
   const nonArtists = state.playerOrder.filter((id) => id !== artistId);
 
-  // In multi-step Pass the Picture chains, exclude the player who already saw/drew
+  // In multi-step Pass the Picture chains, exclude anyone who saw/drew
   // the origin prompt in Step 0 so they never get asked to "guess" their own prompt!
-  if (state.stepSchedule.length > 1 && originAuthorId) {
-    const freshPlayers = nonArtists.filter((id) => id !== originAuthorId);
+  if (state.stepSchedule.length > 1) {
+    const freshPlayers = nonArtists.filter(
+      (id) => id !== originAuthorId && id !== firstDrawerId
+    );
     if (freshPlayers.length > 0) {
       return freshPlayers;
     }
-    // Tiny room (e.g. N=2 where step 0 author === step 2 artist, or only 1 non-artist who saw step 0):
-    // return [] so the game skips directly to voting with decoys instead of leaking their own prompt back.
     return [];
   }
 
@@ -169,7 +176,16 @@ export function getExpectedBluffers(state: SketchGameState, chain: SketchChain):
 
 export function getExpectedVoters(state: SketchGameState, chain: SketchChain): string[] {
   const artistId = getFinaleArtistId(chain);
-  return state.playerOrder.filter((id) => id !== artistId);
+  const originAuthorId = chain.entries[0]?.authorId;
+  const nonArtists = state.playerOrder.filter((id) => id !== artistId);
+
+  if (state.stepSchedule.length > 1 && originAuthorId) {
+    const freshVoters = nonArtists.filter((id) => id !== originAuthorId);
+    if (freshVoters.length > 0) {
+      return freshVoters;
+    }
+  }
+  return nonArtists;
 }
 
 export function isStepComplete(state: SketchGameState): boolean {

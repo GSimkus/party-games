@@ -23,7 +23,6 @@ export const SpectrumGame: React.FC = () => {
     spectrumState,
     localPlayer,
     players,
-    isHost,
     canControlLobby,
     roomSettings,
     dispatchSpectrumAction
@@ -322,7 +321,7 @@ export const SpectrumGame: React.FC = () => {
               <p className="font-mono text-xs text-[#5b564b]">
                 Target is hidden under the visor. Stand by to turn the dial.
               </p>
-              {isHost && (
+              {canControlLobby && (
                 <button
                   type="button"
                   onClick={handleChaosClue}
@@ -357,7 +356,7 @@ export const SpectrumGame: React.FC = () => {
                 showAllNeedles={true}
               />
 
-              {isHost && (
+              {canControlLobby && (
                 <div className="flex items-center gap-2.5 flex-wrap justify-center">
                   {lockedCount < activeGuessers.length && (
                     <button

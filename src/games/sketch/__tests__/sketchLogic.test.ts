@@ -54,7 +54,7 @@ describe('sketchLogic', () => {
   });
 
   it('runs scribblish mode straight to CHAIN_REVEAL without finale bluff/vote', () => {
-    const players = makePlayers(2);
+    const players = makePlayers(3);
     let state = initSketchGameState(players, 'scribblish');
     expect(state.phase).toBe('STEP_ACTIVE');
 

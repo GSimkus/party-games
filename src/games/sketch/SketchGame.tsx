@@ -44,7 +44,7 @@ export const SketchGame: React.FC = () => {
     sketchState,
     players,
     localPlayer,
-    isHost,
+    canControlLobby,
     dispatchSketchAction
   } = useNetwork();
 
@@ -202,7 +202,7 @@ export const SketchGame: React.FC = () => {
                 );
               })}
             </div>
-            {isHost && submittedCount < totalChains && (
+            {canControlLobby && submittedCount < totalChains && (
               <button
                 type="button"
                 onClick={handleChaosFillWaitingStep}
@@ -393,7 +393,7 @@ export const SketchGame: React.FC = () => {
                 ? `Other players are inventing fake titles to fool the room (${bluffCount}/${expected.length}).`
                 : `Other players are guessing the original prompt (${bluffCount}/${expected.length}).`}
             </p>
-            {isHost && bluffCount < expected.length && (
+            {canControlLobby && bluffCount < expected.length && (
               <button
                 type="button"
                 onClick={handleChaosFillWaitingBluffs}
@@ -412,7 +412,7 @@ export const SketchGame: React.FC = () => {
             <p className="font-mono text-xs text-[#1f4d43] mt-1">
               Waiting for remaining players ({bluffCount}/{expected.length})...
             </p>
-            {isHost && bluffCount < expected.length && (
+            {canControlLobby && bluffCount < expected.length && (
               <button
                 type="button"
                 onClick={handleChaosFillWaitingBluffs}
@@ -476,8 +476,11 @@ export const SketchGame: React.FC = () => {
   if (sketchState.phase === 'FINALE_VOTE' && activeChain) {
     const lastDraw = getLastDrawingEntry(activeChain);
     const artistId = getFinaleArtistId(activeChain);
+    const originAuthorId = sketchState.stepSchedule.length > 1 ? activeChain.entries[0]?.authorId : undefined;
     const expectedVoters = getExpectedVoters(sketchState, activeChain);
-    const isArtist = expectedVoters.length > 0 && artistId === localPlayer.id;
+    const isExcludedFromVote = expectedVoters.length > 0 && !expectedVoters.includes(localPlayer.id);
+    const isArtist = artistId === localPlayer.id;
+    const sawOrigin = !!originAuthorId && originAuthorId === localPlayer.id && !isArtist;
     const hasVoted = activeChain.votes[localPlayer.id] !== undefined;
     const voteCount = Object.keys(activeChain.votes).length;
 
@@ -499,7 +502,7 @@ export const SketchGame: React.FC = () => {
           {activeChain.voteOptions.map((opt) => {
             const isOwnBluff = opt.authorId === localPlayer.id;
             const picked = activeChain.votes[localPlayer.id] === opt.id;
-            const disabled = isArtist || hasVoted || isOwnBluff;
+            const disabled = isExcludedFromVote || hasVoted || isOwnBluff;
 
             return (
               <button
@@ -536,7 +539,7 @@ export const SketchGame: React.FC = () => {
           })}
         </div>
 
-        {!isArtist && !hasVoted && (
+        {!isExcludedFromVote && !hasVoted && (
           <div className="flex justify-center">
             <button
               type="button"
@@ -561,14 +564,16 @@ export const SketchGame: React.FC = () => {
           </div>
         )}
 
-        {(isArtist || hasVoted) && (
+        {(isExcludedFromVote || hasVoted) && (
           <div className="font-mono text-xs text-center text-[#5b564b] flex flex-col items-center gap-2">
             <span>
               {isArtist
                 ? 'Watch the table guess your drawing...'
+                : sawOrigin
+                ? 'You started this chain — watch the others vote!'
                 : 'Vote locked in — waiting for others...'}
             </span>
-            {isHost && voteCount < expectedVoters.length && (
+            {canControlLobby && voteCount < expectedVoters.length && (
               <button
                 type="button"
                 onClick={() => {
@@ -705,7 +710,7 @@ export const SketchGame: React.FC = () => {
           </div>
         </div>
 
-        {isHost && (
+        {canControlLobby && (
           <div className="flex justify-end">
             <button
               type="button"
@@ -737,7 +742,7 @@ export const SketchGame: React.FC = () => {
           </div>
         </div>
 
-        {isHost && (
+        {canControlLobby && (
           <div className="flex items-center gap-2 flex-wrap">
             <select
               value={sketchState.mode}

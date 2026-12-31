@@ -39,6 +39,8 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     updateSettings,
     startActiveGame,
     dispatchSpectrumAction,
+    dispatchCipherAction,
+    dispatchSketchAction,
     disconnect
   } = useNetwork();
 
@@ -517,6 +519,19 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                       ))}
                     </div>
                   )}
+                  {isHost && sketchState?.phase === 'FINALE_REVEAL' && (
+                    <div className="flex justify-center mt-1">
+                      <button
+                        type="button"
+                        onClick={() => dispatchSketchAction({ type: 'ADVANCE_FINALE' })}
+                        className="btn-stamp bg-[#d9a441] text-[#1f2022] px-6 py-2 text-base"
+                      >
+                        {sketchState.activeChainIndex + 1 >= sketchState.chains.length
+                          ? 'View Full Chains'
+                          : 'Next Drawing'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Never show secret keywords on TV */}
@@ -534,6 +549,16 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                     state={cipherState.blackTeam}
                   />
                 </div>
+
+                {isHost && cipherState.phase === 'ROUND_REVEAL' && (
+                  <button
+                    type="button"
+                    onClick={() => dispatchCipherAction({ type: 'NEXT_CIPHER_ROUND' })}
+                    className="btn-stamp bg-[#d9a441] text-[#1f2022] px-6 py-2 text-base"
+                  >
+                    Next Round
+                  </button>
+                )}
               </>
             ) : (
               <div className="c-card px-10 py-10 text-center">
@@ -596,6 +621,19 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                           {opt.text}
                         </div>
                       ))}
+                    </div>
+                  )}
+                  {isHost && sketchState?.phase === 'FINALE_REVEAL' && (
+                    <div className="flex justify-center mt-1">
+                      <button
+                        type="button"
+                        onClick={() => dispatchSketchAction({ type: 'ADVANCE_FINALE' })}
+                        className="btn-stamp bg-[#d9a441] text-[#1f2022] px-6 py-2 text-base"
+                      >
+                        {sketchState.activeChainIndex + 1 >= sketchState.chains.length
+                          ? 'View Full Chains'
+                          : 'Next Drawing'}
+                      </button>
                     </div>
                   )}
                 </div>

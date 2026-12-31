@@ -554,6 +554,21 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
     }
+    // 30s auto-advance on ROUND_REVEAL so Cipher never hangs in TV-hosted / all-bot games
+    if (phase === 'ROUND_REVEAL') {
+      const timer = setTimeout(() => {
+        const cur = hostStateRef.current.cipher;
+        if (
+          cur &&
+          cur.phase === 'ROUND_REVEAL' &&
+          cur.roundNumber === currentRound &&
+          cur.activeTeamTurn === currentTeam
+        ) {
+          dispatchCipherAction({ type: 'NEXT_CIPHER_ROUND' });
+        }
+      }, 30000);
+      return () => clearTimeout(timer);
+    }
   }, [
     isHost,
     cipherState?.roundNumber,
@@ -771,6 +786,19 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         timers.push(timer);
       });
+    } else if (phase === 'FINALE_REVEAL') {
+      const timer = setTimeout(() => {
+        const cur = hostStateRef.current.sketch;
+        if (
+          cur &&
+          cur.phase === 'FINALE_REVEAL' &&
+          cur.roundNumber === roundNumber &&
+          cur.activeChainIndex === activeChainIndex
+        ) {
+          dispatchSketchAction({ type: 'ADVANCE_FINALE' });
+        }
+      }, 30000);
+      timers.push(timer);
     }
 
     return () => {
@@ -977,12 +1005,21 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           );
         }
       } else if (type === 'START_GAME') {
-        const hostIsTv = hostStateRef.current.players.some((p) => p.isHost && p.role === 'spectator_tv');
-        const firstController = hostStateRef.current.players.find(
-          (p) => !p.isBot && p.role === 'player' && p.connected
-        );
-        if (hostIsTv && firstController && envelope.senderId === firstController.id) {
+        if (isAuthorizedController(envelope.senderId)) {
           startActiveGameOnHost();
+        }
+      } else if (type === 'RETURN_TO_LOBBY') {
+        if (isAuthorizedController(envelope.senderId)) {
+          setSpectrumState(null);
+          setCipherState(null);
+          setSketchState(null);
+          hostBroadcastRoomUpdate(
+            hostStateRef.current.players,
+            hostStateRef.current.settings,
+            null,
+            null,
+            null
+          );
         }
       }
     }
@@ -1650,11 +1687,19 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const returnToLobby = () => {
-    if (!isHost) return;
-    setSpectrumState(null);
-    setCipherState(null);
-    setSketchState(null);
-    hostBroadcastRoomUpdate(players, roomSettings, null, null, null);
+    if (isHost) {
+      setSpectrumState(null);
+      setCipherState(null);
+      setSketchState(null);
+      hostBroadcastRoomUpdate(players, roomSettings, null, null, null);
+    } else {
+      peerService.sendToHost({
+        type: 'RETURN_TO_LOBBY',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: {}
+      });
+    }
   };
 
   const dispatchSpectrumAction = (action: SpectrumAction) => {
