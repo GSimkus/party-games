@@ -20,15 +20,6 @@ export const SKETCH_INK_COLORS = [
   { hex: '#6c4d82', label: 'Plum' }
 ];
 
-export const SKETCH_BG_COLORS = [
-  { hex: '#fffdf8', label: 'Cream Paper' },
-  { hex: '#ffffff', label: 'Pure White' },
-  { hex: '#f3e7ce', label: 'Parchment' },
-  { hex: '#dfeff5', label: 'Sky Tint' },
-  { hex: '#e1f0e6', label: 'Sage Tint' },
-  { hex: '#1f2428', label: 'Night Ink' }
-];
-
 export const SKETCH_BRUSH_SIZES = [
   { width: 0.008, label: 'Fine', dot: 6 },
   { width: 0.016, label: 'Med', dot: 11 },
@@ -317,11 +308,6 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       onChange([]);
     };
 
-    const handleBgChange = (bgHex: string) => {
-      if (readOnly || !onChange) return;
-      onChange([...strokes, { kind: 'bg', color: bgHex, width: 0, pts: [] }]);
-    };
-
     return (
       <div className={`w-full flex flex-col gap-2.5 ${className}`}>
         {/* Canvas frame styled like a clamped sketchpad sheet */}
@@ -360,53 +346,29 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         {/* Drawing Toolbar */}
         {!readOnly && (
           <div className="card-print bg-[#faf6ec] px-3 py-2.5 flex flex-col gap-2.5">
-            {/* Row 1: Expanded Ink Palette + Canvas BG */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {SKETCH_INK_COLORS.map((swatch) => {
-                  const active = tool !== 'eraser' && color === swatch.hex;
-                  return (
-                    <button
-                      key={swatch.hex}
-                      type="button"
-                      onClick={() => {
-                        setColor(swatch.hex);
-                        if (tool === 'eraser') setTool('pen');
-                      }}
-                      aria-label={swatch.label}
-                      title={swatch.label}
-                      className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 border-[#1f2022] transition ${
-                        active
-                          ? 'scale-110 shadow-[2px_2px_0_#1f2022] ring-2 ring-[#d9a441] ring-offset-1 ring-offset-[#faf6ec]'
-                          : 'opacity-90 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center gap-1 border-l border-dashed border-[#b8ae99] pl-2.5">
-                <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#5b564b] mr-0.5">
-                  BG
-                </span>
-                {SKETCH_BG_COLORS.map((bg) => {
-                  const active = activeBg.toLowerCase() === bg.hex.toLowerCase();
-                  return (
-                    <button
-                      key={bg.hex}
-                      type="button"
-                      onClick={() => handleBgChange(bg.hex)}
-                      title={`Background: ${bg.label}`}
-                      aria-label={`Background: ${bg.label}`}
-                      className={`w-5 h-5 rounded border-[1.5px] border-[#1f2022] transition ${
-                        active ? 'ring-2 ring-[#2b5b6c] ring-offset-1 ring-offset-[#faf6ec] scale-110' : 'opacity-85 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: bg.hex }}
-                    />
-                  );
-                })}
-              </div>
+            {/* Row 1: Expanded Ink Palette (use Fill tool to tint the full canvas any color) */}
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+              {SKETCH_INK_COLORS.map((swatch) => {
+                const active = tool !== 'eraser' && color === swatch.hex;
+                return (
+                  <button
+                    key={swatch.hex}
+                    type="button"
+                    onClick={() => {
+                      setColor(swatch.hex);
+                      if (tool === 'eraser') setTool('pen');
+                    }}
+                    aria-label={swatch.label}
+                    title={swatch.label}
+                    className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 border-[#1f2022] transition ${
+                      active
+                        ? 'scale-110 shadow-[2px_2px_0_#1f2022] ring-2 ring-[#d9a441] ring-offset-1 ring-offset-[#faf6ec]'
+                        : 'opacity-90 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: swatch.hex }}
+                  />
+                );
+              })}
             </div>
 
             {/* Row 2: Brush Sizes, Pen/Fill/Erase, Undo/Clear */}
