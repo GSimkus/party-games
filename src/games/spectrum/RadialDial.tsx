@@ -11,6 +11,7 @@ interface RadialDialProps {
   disabled?: boolean;
   target?: number; // 0 to 100 (only visible when reveal is open)
   showVisor?: boolean; // true = visor covers the target
+  hideMainNeedle?: boolean; // true = hide terracotta needle (e.g. TV Display before reveal!)
   guesses?: Record<string, PlayerGuess>;
   players?: Player[];
   myPlayerId?: string;
@@ -26,6 +27,7 @@ export const RadialDial: React.FC<RadialDialProps> = ({
   disabled = false,
   target,
   showVisor = true,
+  hideMainNeedle = false,
   guesses = {},
   players = [],
   myPlayerId,
@@ -325,14 +327,17 @@ export const RadialDial: React.FC<RadialDialProps> = ({
           </g>
         )}
 
-        {/* Other Players' Needles */}
+        {/* Other Players' Needles (bigger avatar circle + readable name pill) */}
         {showAllNeedles &&
           Object.entries(guesses).map(([pid, pGuess]) => {
             if (pid === myPlayerId && showVisor) return null;
             const p = players.find(x => x.id === pid);
             const pAngle = valueToAngleDeg(pGuess.guess);
-            const pt = polarToCartesian(CX, CY, NEEDLE_LEN - 16, pAngle);
+            const pt = polarToCartesian(CX, CY, NEEDLE_LEN - 14, pAngle);
+            const labelPt = polarToCartesian(CX, CY, R_OUTER + 32, pAngle);
             const playerColor = p?.color || '#2b5b6c';
+            const shortName = (p?.name || '?').slice(0, 10);
+            const pillW = Math.max(32, shortName.length * 6.2 + 10);
 
             return (
               <g key={pid} className="transition-all duration-300">
@@ -342,58 +347,91 @@ export const RadialDial: React.FC<RadialDialProps> = ({
                   x2={pt.x}
                   y2={pt.y}
                   stroke={playerColor}
-                  strokeWidth="3"
+                  strokeWidth="3.5"
                   strokeLinecap="round"
-                  opacity={showVisor ? 0.48 : 0.9}
+                  opacity={showVisor ? 0.55 : 0.92}
                 />
-                <circle cx={pt.x} cy={pt.y} r="10" fill={playerColor} stroke="#1f2022" strokeWidth="2" />
+                <circle cx={pt.x} cy={pt.y} r="14" fill={playerColor} stroke="#1f2022" strokeWidth="2.2" />
                 <text
                   x={pt.x}
-                  y={pt.y + 3.5}
+                  y={pt.y + 4.5}
                   textAnchor="middle"
-                  fontSize="10"
+                  fontSize="13"
                   fontWeight="700"
                   fill="#ffffff"
                 >
                   {p?.avatar || p?.name?.slice(0, 1)?.toUpperCase() || '?'}
                 </text>
+                {!showVisor && (
+                  <g transform={`translate(${labelPt.x}, ${labelPt.y})`}>
+                    <rect
+                      x={-pillW / 2}
+                      y={-8}
+                      width={pillW}
+                      height={15}
+                      rx={4}
+                      fill="#faf6ec"
+                      stroke="#1f2022"
+                      strokeWidth="1.4"
+                    />
+                    <text
+                      x={0}
+                      y={3}
+                      textAnchor="middle"
+                      fontFamily="IBM Plex Mono, monospace"
+                      fontSize="8.5"
+                      fontWeight="700"
+                      fill="#1f2022"
+                    >
+                      {shortName}
+                    </text>
+                  </g>
+                )}
               </g>
             );
           })}
 
         {/* Active Player Wooden / Terracotta Needle */}
-        <g>
-          <line
-            x1={CX + 2}
-            y1={CY + 3}
-            x2={needleTip.x + 2}
-            y2={needleTip.y + 3}
-            stroke="rgba(0,0,0,0.3)"
-            strokeWidth="8"
-            strokeLinecap="round"
-          />
-          <line
-            x1={CX}
-            y1={CY}
-            x2={needleTip.x}
-            y2={needleTip.y}
-            stroke="#c96a42"
-            strokeWidth="8"
-            strokeLinecap="round"
-          />
-          <line
-            x1={CX}
-            y1={CY}
-            x2={needleTip.x}
-            y2={needleTip.y}
-            stroke="#6b2e16"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          {/* Pivot cap */}
-          <circle cx={CX} cy={CY} r="17" fill="#c96a42" stroke="#2b1e14" strokeWidth="3.5" />
-          <circle cx={CX} cy={CY} r="7" fill="#d9a441" stroke="#2b1e14" strokeWidth="1.8" />
-        </g>
+        {!hideMainNeedle && (
+          <g>
+            <line
+              x1={CX + 2}
+              y1={CY + 3}
+              x2={needleTip.x + 2}
+              y2={needleTip.y + 3}
+              stroke="rgba(0,0,0,0.3)"
+              strokeWidth="8"
+              strokeLinecap="round"
+            />
+            <line
+              x1={CX}
+              y1={CY}
+              x2={needleTip.x}
+              y2={needleTip.y}
+              stroke="#c96a42"
+              strokeWidth="8"
+              strokeLinecap="round"
+            />
+            <line
+              x1={CX}
+              y1={CY}
+              x2={needleTip.x}
+              y2={needleTip.y}
+              stroke="#6b2e16"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            {/* Pivot cap */}
+            <circle cx={CX} cy={CY} r="17" fill="#c96a42" stroke="#2b1e14" strokeWidth="3.5" />
+            <circle cx={CX} cy={CY} r="7" fill="#d9a441" stroke="#2b1e14" strokeWidth="1.8" />
+          </g>
+        )}
+        {hideMainNeedle && (
+          <g>
+            <circle cx={CX} cy={CY} r="17" fill="#c96a42" stroke="#2b1e14" strokeWidth="3.5" />
+            <circle cx={CX} cy={CY} r="7" fill="#d9a441" stroke="#2b1e14" strokeWidth="1.8" />
+          </g>
+        )}
 
         {/* Base edge lip */}
         <rect

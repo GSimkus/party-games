@@ -177,6 +177,12 @@ export const SpectrumGame: React.FC = () => {
   };
 
   const lastRoundScore = roundHistory[0];
+  const playablePlayers = players.filter((p) => p.role === 'player' || p.isBot);
+  const totalRounds = Math.max(6, playablePlayers.length * 2);
+  const isFinalRound = roundNumber >= totalRounds;
+  const leader = playablePlayers
+    .map((p) => ({ p, total: scores[p.id] || 0 }))
+    .sort((a, b) => b.total - a.total)[0];
 
   return (
     <div className="flex flex-col items-center w-full max-w-3xl mx-auto px-4 py-5 md:py-7 gap-5">
@@ -184,7 +190,7 @@ export const SpectrumGame: React.FC = () => {
       <div className="card-rail w-full px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 font-display text-lg font-extrabold tracking-wider">
           <span className="bg-[#1f2022] text-[#faf6ec] font-mono text-[11px] px-2 py-0.5 rounded">
-            RD {String(roundNumber).padStart(2, '0')}
+            RD {String(roundNumber).padStart(2, '0')} / {String(totalRounds).padStart(2, '0')}
           </span>
           <span className="text-[#c96a42]">SPECTRUM</span>
           <span className="opacity-30">&bull;</span>
@@ -612,16 +618,46 @@ export const SpectrumGame: React.FC = () => {
               </div>
             </div>
 
+            {isFinalRound && leader && (
+              <div className="mt-4 p-3 rounded-md bg-[#d9a441]/30 border-2 border-[#1f2022] text-center">
+                <div className="font-mono text-[10px] uppercase tracking-widest font-bold text-[#6d4f12]">
+                  Final Round Complete &bull; High Score Wins
+                </div>
+                <div className="font-display text-2xl font-extrabold uppercase text-[#1f2022] mt-0.5">
+                  {leader.p.avatar} {leader.p.name} Leads With {leader.total} pts!
+                </div>
+              </div>
+            )}
+
             <div className="mt-4 flex flex-col gap-2">
               {canControlLobby ? (
-                <button
-                  type="button"
-                  onClick={() => dispatchSpectrumAction({ type: 'NEXT_ROUND' })}
-                  className="btn-stamp w-full py-3 bg-[#d9a441] text-[#1f2022] text-xl flex items-center justify-center gap-2"
-                >
-                  <span>Next Round ({revealCountdown}s)</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
+                isFinalRound ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => dispatchSpectrumAction({ type: 'RESET_GAME' })}
+                      className="btn-stamp flex-1 py-3 bg-[#d9a441] text-[#1f2022] text-lg"
+                    >
+                      Play Again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => dispatchSpectrumAction({ type: 'NEXT_ROUND' })}
+                      className="btn-stamp px-4 py-3 bg-[#ede5d4] text-[#1f2022] text-sm"
+                    >
+                      Overtime ({revealCountdown}s)
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => dispatchSpectrumAction({ type: 'NEXT_ROUND' })}
+                    className="btn-stamp w-full py-3 bg-[#d9a441] text-[#1f2022] text-xl flex items-center justify-center gap-2"
+                  >
+                    <span>Next Round ({revealCountdown}s)</span>
+                    <ArrowRight className="w-5 h-5" />
+                  </button>
+                )
               ) : (
                 <div className="text-center font-mono text-[11px] text-[#5b564b] py-1.5">
                   Next round starting in <strong>{revealCountdown}s</strong>...

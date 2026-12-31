@@ -147,6 +147,14 @@ class AudioService {
   }
 
   public startMusic(scene: MusicScene) {
+    // Do NOT restart an already-playing loop for the same scene (prevents stutter on room updates/clicks)
+    if (
+      this.currentScene === scene &&
+      this.musicEnabled &&
+      (this.musicTimer !== null || this.customMusicEl !== null)
+    ) {
+      return;
+    }
     this.currentScene = scene;
     if (!this.musicEnabled) return;
     this.stopMusicLoopOnly();
@@ -179,12 +187,35 @@ class AudioService {
           if (s % 2 === 1) this.noise(0.04, 3400, 'highpass', 0.022);
         }
       },
+      // Warm 4-bar mid-century lounge groove: Cmaj7 -> Am7 -> Dm7 -> G7
       spectrum: {
-        ms: 350,
+        ms: 280,
         fn: (s) => {
-          if (s % 8 === 0) [261.6, 329.6, 392, 493.9].forEach((f) => this.note(f, 1.3, 'sine', 0.045));
-          if (s % 8 === 4) [293.7, 349.2, 440, 523.3].forEach((f) => this.note(f, 1.3, 'sine', 0.045));
-          if (s % 2 === 0) this.noise(0.06, 2200, 'bandpass', 0.03);
+          const i = s % 32;
+          const bar = Math.floor(i / 8);
+          const beat = i % 8;
+          const bassRoots = [130.81, 110.0, 146.83, 196.0];
+          const bassFifths = [196.0, 164.81, 220.0, 146.83];
+          const chords = [
+            [261.63, 329.63, 392.0, 493.88], // Cmaj7
+            [220.0, 261.63, 329.63, 392.0],  // Am7
+            [293.66, 349.23, 440.0, 523.25], // Dm7
+            [246.94, 293.66, 349.23, 392.0]  // G7
+          ];
+          const melodies = [
+            [523.25, 0, 659.25, 587.33, 493.88, 0, 392.0, 0],
+            [440.0, 0, 523.25, 493.88, 392.0, 0, 329.63, 0],
+            [587.33, 0, 659.25, 523.25, 440.0, 0, 349.23, 0],
+            [493.88, 0, 587.33, 523.25, 392.0, 0, 440.0, 0]
+          ];
+          if (beat === 0) this.note(bassRoots[bar], 0.55, 'triangle', 0.14);
+          if (beat === 4) this.note(bassFifths[bar], 0.45, 'triangle', 0.11);
+          if (beat === 0 || beat === 3) {
+            chords[bar].forEach((n) => this.note(n, 0.72, 'sine', 0.032));
+          }
+          const m = melodies[bar][beat];
+          if (m) this.note(m, 0.24, 'triangle', 0.065);
+          if (beat % 2 === 1) this.noise(0.035, 3600, 'highpass', 0.02);
         }
       },
       // Jazz Noir: walking upright bass, smoky Dm9/A9 Rhodes voicings, brushed ride swing

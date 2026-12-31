@@ -46,14 +46,78 @@ function arcPoly(cx: number, cy: number, r: number, start: number, end: number, 
  */
 const DOODLES: Record<string, DoodleDef> = {
   shark: {
-    keywords: ['shark', 'whale', 'dolphin', 'jaws'],
+    keywords: ['shark', 'dolphin', 'jaws'],
     color: '#2b5b6c',
+    anchors: { top: [0.46, 0.34], hand: [0.24, 0.6], ride: [0.48, 0.34] },
     polys: [
       [[0.12, 0.56], [0.28, 0.36], [0.58, 0.36], [0.78, 0.5], [0.62, 0.68], [0.25, 0.68], [0.12, 0.56]],
       [[0.42, 0.36], [0.5, 0.14], [0.6, 0.36]], // dorsal fin
       [[0.78, 0.5], [0.92, 0.34], [0.87, 0.52], [0.92, 0.68], [0.78, 0.5]], // tail
       [[0.26, 0.58], [0.36, 0.61], [0.46, 0.57]], // mouth
       circlePoly(0.28, 0.48, 0.028, 8)
+    ]
+  },
+  whale: {
+    keywords: ['whale', 'orca', 'beluga'],
+    color: '#2b5b6c',
+    anchors: { top: [0.42, 0.3], eyes: [0.26, 0.48], hand: [0.2, 0.62], ride: [0.46, 0.3] },
+    polys: [
+      [[0.12, 0.56], [0.22, 0.32], [0.56, 0.3], [0.78, 0.5], [0.7, 0.7], [0.22, 0.7], [0.12, 0.56]],
+      [[0.78, 0.5], [0.92, 0.32], [0.86, 0.52], [0.92, 0.7], [0.78, 0.5]], // tail fluke
+      [[0.18, 0.62], [0.42, 0.64]], // smile
+      circlePoly(0.28, 0.48, 0.03, 8), // eye
+      [[0.44, 0.3], [0.4, 0.16], [0.34, 0.2]], // spout left
+      [[0.44, 0.3], [0.48, 0.16], [0.54, 0.2]] // spout right
+    ]
+  },
+  hat: {
+    keywords: ['hat', 'cap', 'fedora', 'sombrero', 'beanie', 'beret'],
+    color: '#1f2022',
+    wearSlot: 'top',
+    polys: [
+      [[0.12, 0.74], [0.88, 0.74]], // brim
+      [[0.26, 0.74], [0.3, 0.24], [0.7, 0.24], [0.74, 0.74]], // tall crown
+      [[0.28, 0.6], [0.72, 0.6]] // hatband
+    ]
+  },
+  sunglasses: {
+    keywords: ['sunglasses', 'shades', 'glasses', 'goggles'],
+    color: '#1f2022',
+    wearSlot: 'eyes',
+    polys: [
+      [[0.14, 0.38], [0.46, 0.38], [0.42, 0.62], [0.18, 0.62], [0.14, 0.38]],
+      [[0.54, 0.38], [0.86, 0.38], [0.82, 0.62], [0.58, 0.62], [0.54, 0.38]],
+      [[0.46, 0.44], [0.54, 0.44]],
+      [[0.06, 0.42], [0.14, 0.42]],
+      [[0.86, 0.42], [0.94, 0.42]]
+    ]
+  },
+  scarf: {
+    keywords: ['scarf', 'tie', 'bowtie', 'necklace'],
+    color: '#c83e2b',
+    wearSlot: 'neck',
+    polys: [
+      [[0.18, 0.36], [0.82, 0.36], [0.8, 0.54], [0.2, 0.54], [0.18, 0.36]],
+      [[0.62, 0.54], [0.74, 0.54], [0.76, 0.88], [0.64, 0.86], [0.62, 0.54]]
+    ]
+  },
+  suit: {
+    keywords: ['suit', 'jacket', 'coat', 'shirt', 'vest', 'apron'],
+    color: '#2b5b6c',
+    wearSlot: 'torso',
+    polys: [
+      [[0.22, 0.2], [0.78, 0.2], [0.86, 0.84], [0.14, 0.84], [0.22, 0.2]],
+      [[0.38, 0.2], [0.5, 0.58], [0.62, 0.2]],
+      [[0.5, 0.58], [0.5, 0.84]]
+    ]
+  },
+  boots: {
+    keywords: ['boots', 'shoes', 'sneakers', 'socks'],
+    color: '#5c3d28',
+    wearSlot: 'feet',
+    polys: [
+      [[0.16, 0.24], [0.34, 0.24], [0.34, 0.68], [0.46, 0.72], [0.46, 0.84], [0.16, 0.84], [0.16, 0.24]],
+      [[0.56, 0.24], [0.74, 0.24], [0.74, 0.68], [0.86, 0.72], [0.86, 0.84], [0.56, 0.84], [0.56, 0.24]]
     ]
   },
   fish: {
@@ -67,8 +131,9 @@ const DOODLES: Record<string, DoodleDef> = {
     ]
   },
   cat: {
-    keywords: ['cat', 'kitten', 'lion', 'tiger', 'bear', 'dog', 'puppy', 'raccoon', 'squirrel'],
+    keywords: ['cat', 'kitten', 'lion', 'tiger', 'bear', 'dog', 'puppy', 'raccoon', 'squirrel', 'monkey'],
     color: '#1f2022',
+    anchors: { top: [0.5, 0.26], eyes: [0.5, 0.5], neck: [0.5, 0.8], hand: [0.82, 0.58], ride: [0.5, 0.26] },
     polys: [
       circlePoly(0.5, 0.54, 0.28, 16),
       [[0.28, 0.36], [0.24, 0.14], [0.42, 0.28]], // left ear
@@ -85,6 +150,7 @@ const DOODLES: Record<string, DoodleDef> = {
   bicycle: {
     keywords: ['bicycle', 'bike', 'unicycle', 'cycle', 'skateboard', 'scooter'],
     color: '#c83e2b',
+    anchors: { ride: [0.48, 0.34] },
     polys: [
       circlePoly(0.24, 0.66, 0.18, 14),
       circlePoly(0.76, 0.66, 0.18, 14),
@@ -141,8 +207,9 @@ const DOODLES: Record<string, DoodleDef> = {
     ]
   },
   crown: {
-    keywords: ['crown', 'king', 'queen', 'royal', 'prince', 'trophy', 'hat', 'wizard'],
+    keywords: ['crown', 'king', 'queen', 'royal', 'prince', 'trophy', 'wizard'],
     color: '#d9a441',
+    wearSlot: 'top',
     polys: [
       [[0.18, 0.76], [0.14, 0.34], [0.36, 0.56], [0.5, 0.24], [0.64, 0.56], [0.86, 0.34], [0.82, 0.76], [0.18, 0.76]],
       [[0.18, 0.66], [0.82, 0.66]],

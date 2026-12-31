@@ -38,28 +38,28 @@ const GameRouter: React.FC = () => {
   }, []);
 
   const hasTvDisplay = players.some((p) => p.role === 'spectator_tv' && p.connected);
+  const musicScene: MusicScene = spectrumState
+    ? 'spectrum'
+    : cipherState
+    ? 'cipher'
+    : sketchState
+    ? 'sketch'
+    : 'lobby';
 
-  // Switch procedural music scene automatically when music is enabled (silenced on phones when a TV Display is present)
+  // Switch procedural music scene ONLY when the scene string actually changes (never on dial drags / clicks!)
   useEffect(() => {
     if (localPlayer?.role === 'spectator_tv') return;
     if (hasTvDisplay) {
       audio.stopMusic();
       return;
     }
-    const scene: MusicScene = spectrumState
-      ? 'spectrum'
-      : cipherState
-      ? 'cipher'
-      : sketchState
-      ? 'sketch'
-      : 'lobby';
     audio.setMusicEnabled(musicOn);
     if (musicOn) {
-      audio.startMusic(scene);
+      audio.startMusic(musicScene);
     } else {
       audio.stopMusic();
     }
-  }, [musicOn, hasTvDisplay, spectrumState, cipherState, sketchState, localPlayer?.role]);
+  }, [musicOn, hasTvDisplay, musicScene, localPlayer?.role]);
 
   const toggleSfx = () => {
     const next = !sfxOn;

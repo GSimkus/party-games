@@ -51,21 +51,23 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   // In display mode, the TV owns background music (starts on first user gesture if autoplay is blocked)
   const [musicOn, setMusicOn] = useState<boolean>(true);
 
+  const musicScene: MusicScene = spectrumState
+    ? 'spectrum'
+    : cipherState
+    ? 'cipher'
+    : sketchState
+    ? 'sketch'
+    : 'lobby';
+
+  // Only re-trigger when scene string changes so phone clicks/dial drags NEVER restart TV music!
   useEffect(() => {
-    const scene: MusicScene = spectrumState
-      ? 'spectrum'
-      : cipherState
-      ? 'cipher'
-      : sketchState
-      ? 'sketch'
-      : 'lobby';
     audio.setMusicEnabled(musicOn);
     if (musicOn) {
-      audio.startMusic(scene);
+      audio.startMusic(musicScene);
     } else {
       audio.stopMusic();
     }
-  }, [musicOn, spectrumState, cipherState, sketchState]);
+  }, [musicOn, musicScene]);
 
   const toggleMusic = () => {
     const next = !musicOn;
@@ -425,9 +427,10 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                 )}
 
                 <RadialDial
-                  value={spectrumState.secretTarget}
+                  value={spectrumState.phase === 'REVEAL' ? spectrumState.secretTarget : 50}
                   target={spectrumState.phase === 'REVEAL' ? spectrumState.secretTarget : undefined}
                   showVisor={spectrumState.phase !== 'REVEAL'}
+                  hideMainNeedle={spectrumState.phase !== 'REVEAL'}
                   disabled={true}
                   guesses={spectrumState.guesses}
                   players={players}
