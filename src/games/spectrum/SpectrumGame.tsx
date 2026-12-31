@@ -8,6 +8,7 @@ import {
   MessageSquareQuote,
   RefreshCw,
   Send,
+  Trophy,
   Zap
 } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
@@ -476,6 +477,35 @@ export const SpectrumGame: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+
+            {/* Cumulative Total Standings (useful for phone-only play with no TV) */}
+            <div className="mt-4 pt-3 border-t-2 border-dashed border-[#c9bfa9]">
+              <h4 className="font-mono text-[10px] uppercase tracking-widest font-bold text-[#6d6759] mb-2 flex items-center gap-1.5">
+                <Trophy className="w-3.5 h-3.5 text-[#c58b2a]" />
+                <span>Total Standings</span>
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {players
+                  .filter(p => p.role === 'player' || p.isBot)
+                  .map(p => ({ p, total: scores[p.id] || 0 }))
+                  .sort((a, b) => b.total - a.total)
+                  .map(({ p, total }, idx) => (
+                    <div
+                      key={p.id}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border-[1.5px] font-mono text-xs ${
+                        idx === 0
+                          ? 'bg-[#d9a441]/30 border-[#1f2022] font-bold text-[#1f2022]'
+                          : 'bg-[#ede5d4] border-[#b8ae99] text-[#3d3a33]'
+                      }`}
+                    >
+                      <span className="opacity-60">#{idx + 1}</span>
+                      <span>{p.avatar}</span>
+                      <span className="max-w-[90px] truncate">{p.name}</span>
+                      <strong className="ml-0.5">{total}</strong>
+                    </div>
+                  ))}
+              </div>
             </div>
 
             {isHost && (

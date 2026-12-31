@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, LogOut, Radio, Gauge } from 'lucide-react';
+import { ArrowLeft, LogOut, Radio, Gauge, SunMedium } from 'lucide-react';
 import { NetworkProvider, useNetwork } from './network/NetworkContext';
 import { LobbyView } from './components/lobby/LobbyView';
 import { TvDisplayStage } from './components/display/TvDisplayStage';
 import { SpectrumGame } from './games/spectrum/SpectrumGame';
 import { CipherGame } from './games/cipher/CipherGame';
+import { useWakeLock } from './utils/useWakeLock';
 
 export type CipherTheme = 'manila' | 'dark';
 
@@ -22,6 +23,9 @@ const GameRouter: React.FC = () => {
   const [cipherTheme, setCipherTheme] = useState<CipherTheme>(() => {
     return localStorage.getItem('bw_cipher_theme') === 'dark' ? 'dark' : 'manila';
   });
+
+  // Prevent host smartphone from sleeping and dropping the WebRTC room
+  const wakeLockActive = useWakeLock(isHost && !!roomCode);
 
   useEffect(() => {
     localStorage.setItem('bw_cipher_theme', cipherTheme);
@@ -68,6 +72,15 @@ const GameRouter: React.FC = () => {
             <span className="hidden sm:inline font-mono uppercase tracking-wider text-[11px] opacity-75">
               {isPlayingSpectrum ? 'Spectrum' : 'Cipher'}
             </span>
+            {wakeLockActive && (
+              <span
+                className="hidden sm:inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-current/25 opacity-75"
+                title="Screen wake lock active while hosting"
+              >
+                <SunMedium className="w-3 h-3" />
+                <span>Awake</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">

@@ -39,6 +39,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
 
   const [clueInputs, setClueInputs] = useState<[string, string, string]>(['', '', '']);
   const [guessDigits, setGuessDigits] = useState<[number, number, number]>([1, 2, 3]);
+  const [mobileTab, setMobileTab] = useState<'turn' | 'white' | 'black' | 'log'>('turn');
 
   const {
     phase,
@@ -66,6 +67,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     if (phase === 'ENCRYPTING') {
       setClueInputs(['', '', '']);
     }
+    setMobileTab('turn');
   }, [phase, roundNumber, activeTeamTurn]);
 
   useEffect(() => {
@@ -178,22 +180,66 @@ export const CipherGame: React.FC<CipherGameProps> = ({
         </div>
       </div>
 
+      {/* Mobile Folder-Tab Switcher (keeps desktop side-by-side untouched) */}
+      <nav
+        className="w-full grid gap-1.5 lg:hidden"
+        style={{
+          gridTemplateColumns: `repeat(${history && history.length > 0 ? 4 : 3}, minmax(0, 1fr))`
+        }}
+        aria-label="Cipher sections"
+      >
+        {(
+          [
+            { id: 'turn', label: 'Turn' },
+            { id: 'white', label: myTeam === 'white' ? 'White*' : 'White' },
+            { id: 'black', label: myTeam === 'black' ? 'Black*' : 'Black' },
+            ...(history && history.length > 0
+              ? [{ id: 'log', label: `Log (${history.length})` }]
+              : [])
+          ] as { id: 'turn' | 'white' | 'black' | 'log'; label: string }[]
+        ).map((tab) => {
+          const active = mobileTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMobileTab(tab.id)}
+              className={`py-2 px-2 rounded border-2 font-mono text-[11px] font-bold uppercase tracking-wider transition ${
+                active
+                  ? 'bg-[#1f2022] text-[#faf6ec] border-[#1f2022] shadow-[2px_2px_0_#c83e2b]'
+                  : 'c-card opacity-75 shadow-none'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Side-by-Side Team Dossier Folders */}
-      <div className="w-full flex flex-col lg:flex-row gap-5">
-        <CipherBoard
-          team="white"
-          teamName="White Team"
-          isMyTeam={myTeam === 'white'}
-          state={whiteTeam}
-          onUpdateNote={(slot, note) => handleUpdateNote('white', slot, note)}
-        />
-        <CipherBoard
-          team="black"
-          teamName="Black Team"
-          isMyTeam={myTeam === 'black'}
-          state={blackTeam}
-          onUpdateNote={(slot, note) => handleUpdateNote('black', slot, note)}
-        />
+      <div
+        className={`w-full flex-col lg:flex-row gap-5 ${
+          mobileTab === 'white' || mobileTab === 'black' ? 'flex' : 'hidden lg:flex'
+        }`}
+      >
+        <div className={`flex-1 min-w-0 ${mobileTab === 'white' ? 'block' : 'hidden lg:block'}`}>
+          <CipherBoard
+            team="white"
+            teamName="White Team"
+            isMyTeam={myTeam === 'white'}
+            state={whiteTeam}
+            onUpdateNote={(slot, note) => handleUpdateNote('white', slot, note)}
+          />
+        </div>
+        <div className={`flex-1 min-w-0 ${mobileTab === 'black' ? 'block' : 'hidden lg:block'}`}>
+          <CipherBoard
+            team="black"
+            teamName="Black Team"
+            isMyTeam={myTeam === 'black'}
+            state={blackTeam}
+            onUpdateNote={(slot, note) => handleUpdateNote('black', slot, note)}
+          />
+        </div>
       </div>
 
       {/* Game Over Banner */}
@@ -221,7 +267,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
 
       {/* Active Phase Interaction Folder */}
       {phase !== 'GAME_OVER' && (
-        <div className="w-full max-w-3xl flex flex-col">
+        <div className={`w-full max-w-3xl flex-col ${mobileTab === 'turn' ? 'flex' : 'hidden lg:flex'}`}>
           <div className="c-tab self-start px-3.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider -mb-[2px] relative z-10">
             {phase === 'ENCRYPTING' && 'TRANSMIT CLUES // SECRET CODE ASSIGNMENT'}
             {(phase === 'INTERCEPTING' || phase === 'DECRYPTING') && 'INCOMING TRANSMISSION // CODE ENTRY'}
@@ -466,7 +512,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
 
       {/* Transmission Log / Intercept Archive */}
       {history && history.length > 0 && (
-        <div className="w-full flex flex-col">
+        <div className={`w-full flex-col ${mobileTab === 'log' ? 'flex' : 'hidden lg:flex'}`}>
           <div className="c-tab self-start px-3.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider -mb-[2px] relative z-10 flex items-center gap-2">
             <span>TRANSMISSION LOG // INTERCEPT ARCHIVE</span>
             <span className="opacity-60">({history.length})</span>
