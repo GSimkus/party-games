@@ -725,6 +725,32 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                     ? `Round 1: No interceptions yet — waiting for ${activeTeamTurn.toUpperCase()} team to decrypt.`
                     : 'Review past clue slips above and prepare your next deduction.'}
                 </p>
+                {parallelTurns && (
+                  <div className="w-full max-w-lg grid grid-cols-1 sm:grid-cols-2 gap-2.5 my-3 text-left font-mono text-[11px]">
+                    {(['white', 'black'] as const).map((t) => {
+                      const turn = parallelTurns[t];
+                      const oppT: TeamId = t === 'white' ? 'black' : 'white';
+                      const enc = players.find(p => p.id === turn.encryptorId);
+                      const decVoters = getEligibleVoters(players, t, 'decrypt', turn.encryptorId);
+                      let statusText = '';
+                      if (!turn.cluesSubmitted) {
+                        statusText = `${enc?.name || 'Encryptor'} composing clues`;
+                      } else if (roundNumber > 1 && parallelTurns[oppT].interceptSuccess === undefined) {
+                        statusText = 'Intercepting opponent first';
+                      } else if (turn.decryptSuccess === undefined) {
+                        statusText = `Decrypting (${decVoters.map(v => v.name).join(', ') || 'team'})`;
+                      } else {
+                        statusText = 'Done';
+                      }
+                      return (
+                        <div key={t} className="c-slot px-3 py-2 flex flex-col gap-0.5">
+                          <span className="font-bold uppercase opacity-75">{t} Team</span>
+                          <span className="opacity-90">{statusText}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {canControlLobby && (
                   <button
                     type="button"

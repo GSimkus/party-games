@@ -1,4 +1,4 @@
-import { CipherGameState, RoundTurn, TeamCipherState, TeamId } from '../../types/cipher';
+import { CipherAction, CipherGameState, RoundTurn, TeamCipherState, TeamId } from '../../types/cipher';
 import { Player } from '../../types/network';
 import { generateRandomCipherCode, getRandomKeywords } from './cipherWordList';
 
@@ -416,4 +416,347 @@ export function evaluateTurnOutcome(
     winner,
     winReason
   };
+}
+
+/**
+ * Pure state-machine reducer for Cipher.
+ * Shared by NetworkContext (live host) and headless simulation tests.
+ */
+export function reduceCipherAction(
+  current: CipherGameState,
+  action: CipherAction,
+  players: Player[]
+): CipherGameState {
+  switch (action.type) {
+    case 'SUBMIT_CLUES': {
+      if (!action.clues || action.clues.length !== 3 || action.clues.some(c => !c || !c.trim())) {
+        return current;
+      }
+      const cleanedClues: [string, string, string] = [
+        action.clues[0].trim(),
+        action.clues[1].trim(),
+        action.clues[2].trim()
+      ];
+
+      if (current.parallelTurns) {
+        const targetTeam: TeamId = action.team || current.activeTeamTurn;
+        const targetTurn = current.parallelTurns[targetTeam];
+        if (targetTurn.cluesSubmitted) return current;
+        const updatedTurn: RoundTurn = {
+          ...targetTurn,
+          clues: cleanedClues,
+          cluesSubmitted: true
+        };
+        const nextParallel = {
+          ...current.parallelTurns,
+          [targetTeam]: updatedTurn
+        };
+        return {
+          ...current,
+          phase: current.roundNumber === 1 ? 'DECRYPTING' : 'INTERCEPTING',
+          parallelTurns: nextParallel,
+          currentTurn: updatedTurn
+        };
+      }
+
+      if (!current.currentTurn || current.phase !== 'ENCRYPTING') return current;
+      const updatedTurn: RoundTurn = {
+        ...current.currentTurn,
+        clues: cleanedClues,
+        cluesSubmitted: true
+      };
+      return {
+        ...current,
+        phase: current.roundNumber === 1 ? 'DECRYPTING' : 'INTERCEPTING',
+        currentTurn: updatedTurn
+      };
+    }
+
+    case 'SUBMIT_INTERCEPT_GUESS': {
+      if (current.roundNumber === 1) return current;
+      if (current.phase === 'GAME_OVER' || current.phase === 'ROUND_REVEAL') return current;
+
+      const targetTeam: TeamId = action.team || current.activeTeamTurn;
+      const baseTurn = current.parallelTurns ? current.parallelTurns[targetTeam] : current.currentTurn;
+      if (!baseTurn) return current;
+      if (baseTurn.clues.some(c => !c || !c.trim())) return current;
+      if (baseTurn.interceptGuess !== undefined || baseTurn.interceptSuccess !== undefined) return current;
+
+      const opposingTeam: TeamId = targetTeam === 'white' ? 'black' : 'white';
+      const eligibleIds = getEligibleVoters(players, opposingTeam, 'intercept').map(p => p.id);
+      let resolvedGuess: [number, number, number] | undefined;
+      let updatedTurn: RoundTurn = { ...baseTurn };
+
+      if (action.voterId && eligibleIds.length > 1) {
+        const votes = { ...(baseTurn.interceptVotes || {}), [action.voterId]: action.guess };
+        const result = tallyVotes(votes, eligibleIds);
+        if (result.status === 'pending') {
+          updatedTurn = { ...baseTurn, interceptVotes: votes, interceptTie: false };
+        } else if (result.status === 'tie') {
+          updatedTurn = {
+            ...baseTurn,
+            interceptVotes: {},
+            interceptTie: true,
+            interceptTiedVotes: votes
+          };
+        } else {
+          updatedTurn = {
+            ...baseTurn,
+            interceptVotes: votes,
+            interceptTie: false,
+            interceptTiedVotes: undefined
+          };
+          resolvedGuess = result.winner;
+        }
+      } else {
+        resolvedGuess = action.guess;
+      }
+
+      if (!resolvedGuess) {
+        return current.parallelTurns
+          ? {
+              ...current,
+              parallelTurns: { ...current.parallelTurns, [targetTeam]: updatedTurn },
+              currentTurn: current.currentTurn?.team === targetTeam ? updatedTurn : current.currentTurn
+            }
+          : { ...current, currentTurn: updatedTurn };
+      }
+
+      updatedTurn = { ...updatedTurn, interceptGuess: resolvedGuess };
+      const intOutcome = evaluateInterceptOnly(updatedTurn, current.whiteTeam, current.blackTeam);
+      updatedTurn = { ...updatedTurn, interceptSuccess: intOutcome.interceptSuccess };
+
+      if (current.parallelTurns) {
+        const nextParallel = { ...current.parallelTurns, [targetTeam]: updatedTurn };
+        if (intOutcome.winner) {
+          const finishedTurns = [nextParallel.white, nextParallel.black];
+          return {
+            ...current,
+            phase: 'GAME_OVER',
+            whiteTeam: intOutcome.updatedWhite,
+            blackTeam: intOutcome.updatedBlack,
+            parallelTurns: nextParallel,
+            currentTurn: updatedTurn,
+            lastRevealTurns: finishedTurns,
+            history: [...finishedTurns, ...current.history],
+            winner: intOutcome.winner,
+            winReason: intOutcome.winReason
+          };
+        }
+
+        const bothDone =
+          nextParallel.white.interceptSuccess !== undefined &&
+          nextParallel.white.decryptSuccess !== undefined &&
+          nextParallel.black.interceptSuccess !== undefined &&
+          nextParallel.black.decryptSuccess !== undefined;
+
+        return {
+          ...current,
+          phase: bothDone ? 'ROUND_REVEAL' : 'DECRYPTING',
+          whiteTeam: intOutcome.updatedWhite,
+          blackTeam: intOutcome.updatedBlack,
+          parallelTurns: nextParallel,
+          currentTurn: updatedTurn,
+          lastRevealTurns: bothDone ? [nextParallel.white, nextParallel.black] : current.lastRevealTurns,
+          history: bothDone ? [nextParallel.white, nextParallel.black, ...current.history] : current.history
+        };
+      }
+
+      if (intOutcome.winner) {
+        return {
+          ...current,
+          phase: 'GAME_OVER',
+          whiteTeam: intOutcome.updatedWhite,
+          blackTeam: intOutcome.updatedBlack,
+          currentTurn: updatedTurn,
+          history: [updatedTurn, ...current.history],
+          winner: intOutcome.winner,
+          winReason: intOutcome.winReason
+        };
+      }
+      if (updatedTurn.decryptGuess) {
+        const decOutcome = evaluateDecryptOnly(updatedTurn, intOutcome.updatedWhite, intOutcome.updatedBlack);
+        const evaluatedTurn: RoundTurn = { ...updatedTurn, decryptSuccess: decOutcome.decryptSuccess };
+        return {
+          ...current,
+          phase: decOutcome.winner ? 'GAME_OVER' : 'ROUND_REVEAL',
+          whiteTeam: decOutcome.updatedWhite,
+          blackTeam: decOutcome.updatedBlack,
+          currentTurn: evaluatedTurn,
+          history: [evaluatedTurn, ...current.history],
+          winner: decOutcome.winner,
+          winReason: decOutcome.winReason
+        };
+      }
+      return {
+        ...current,
+        phase: 'DECRYPTING',
+        whiteTeam: intOutcome.updatedWhite,
+        blackTeam: intOutcome.updatedBlack,
+        currentTurn: updatedTurn
+      };
+    }
+
+    case 'SUBMIT_DECRYPT_GUESS': {
+      if (current.phase === 'GAME_OVER' || current.phase === 'ROUND_REVEAL') return current;
+
+      const targetTeam: TeamId = action.team || current.activeTeamTurn;
+      const baseTurn = current.parallelTurns ? current.parallelTurns[targetTeam] : current.currentTurn;
+      if (!baseTurn) return current;
+      if (baseTurn.clues.some(c => !c || !c.trim())) return current;
+      if (baseTurn.decryptGuess !== undefined || baseTurn.decryptSuccess !== undefined) return current;
+
+      const eligibleIds = getEligibleVoters(
+        players,
+        targetTeam,
+        'decrypt',
+        baseTurn.encryptorId
+      ).map(p => p.id);
+      let resolvedGuess: [number, number, number] | undefined;
+      let updatedTurn: RoundTurn = { ...baseTurn };
+
+      if (action.voterId && eligibleIds.length > 1) {
+        const votes = { ...(baseTurn.decryptVotes || {}), [action.voterId]: action.guess };
+        const result = tallyVotes(votes, eligibleIds);
+        if (result.status === 'pending') {
+          updatedTurn = { ...baseTurn, decryptVotes: votes, decryptTie: false };
+        } else if (result.status === 'tie') {
+          updatedTurn = {
+            ...baseTurn,
+            decryptVotes: {},
+            decryptTie: true,
+            decryptTiedVotes: votes
+          };
+        } else {
+          updatedTurn = {
+            ...baseTurn,
+            decryptVotes: votes,
+            decryptTie: false,
+            decryptTiedVotes: undefined
+          };
+          resolvedGuess = result.winner;
+        }
+      } else {
+        resolvedGuess = action.guess;
+      }
+
+      if (!resolvedGuess) {
+        return current.parallelTurns
+          ? {
+              ...current,
+              parallelTurns: { ...current.parallelTurns, [targetTeam]: updatedTurn },
+              currentTurn: current.currentTurn?.team === targetTeam ? updatedTurn : current.currentTurn
+            }
+          : { ...current, currentTurn: updatedTurn };
+      }
+
+      updatedTurn = { ...updatedTurn, decryptGuess: resolvedGuess };
+
+      if (current.parallelTurns) {
+        const decOutcome = evaluateDecryptOnly(updatedTurn, current.whiteTeam, current.blackTeam);
+        updatedTurn = { ...updatedTurn, decryptSuccess: decOutcome.decryptSuccess };
+        const nextParallel = { ...current.parallelTurns, [targetTeam]: updatedTurn };
+
+        if (decOutcome.winner) {
+          const finishedTurns = [nextParallel.white, nextParallel.black];
+          return {
+            ...current,
+            phase: 'GAME_OVER',
+            whiteTeam: decOutcome.updatedWhite,
+            blackTeam: decOutcome.updatedBlack,
+            parallelTurns: nextParallel,
+            currentTurn: updatedTurn,
+            lastRevealTurns: finishedTurns,
+            history: [...finishedTurns, ...current.history],
+            winner: decOutcome.winner,
+            winReason: decOutcome.winReason
+          };
+        }
+
+        const interceptDone = (t: RoundTurn) => current.roundNumber === 1 || t.interceptSuccess !== undefined;
+        const bothDone =
+          interceptDone(nextParallel.white) &&
+          nextParallel.white.decryptSuccess !== undefined &&
+          interceptDone(nextParallel.black) &&
+          nextParallel.black.decryptSuccess !== undefined;
+
+        return {
+          ...current,
+          phase: bothDone ? 'ROUND_REVEAL' : current.phase,
+          whiteTeam: decOutcome.updatedWhite,
+          blackTeam: decOutcome.updatedBlack,
+          parallelTurns: nextParallel,
+          currentTurn: updatedTurn,
+          lastRevealTurns: bothDone ? [nextParallel.white, nextParallel.black] : current.lastRevealTurns,
+          history: bothDone ? [nextParallel.white, nextParallel.black, ...current.history] : current.history
+        };
+      }
+
+      if (current.roundNumber === 1 || updatedTurn.interceptGuess) {
+        const outcome = evaluateTurnOutcome(updatedTurn, current.whiteTeam, current.blackTeam);
+        const evaluatedTurn: RoundTurn = {
+          ...updatedTurn,
+          interceptSuccess: outcome.interceptSuccess,
+          decryptSuccess: outcome.decryptSuccess
+        };
+        return {
+          ...current,
+          phase: outcome.winner ? 'GAME_OVER' : 'ROUND_REVEAL',
+          whiteTeam: outcome.updatedWhite,
+          blackTeam: outcome.updatedBlack,
+          currentTurn: evaluatedTurn,
+          lastRevealTurns: [evaluatedTurn],
+          history: [evaluatedTurn, ...current.history],
+          winner: outcome.winner,
+          winReason: outcome.winReason
+        };
+      }
+
+      return {
+        ...current,
+        phase: 'INTERCEPTING',
+        currentTurn: updatedTurn
+      };
+    }
+
+    case 'UPDATE_OPPONENT_NOTE': {
+      const teamKey = action.team === 'white' ? 'whiteTeam' : 'blackTeam';
+      return {
+        ...current,
+        [teamKey]: {
+          ...current[teamKey],
+          opponentNotes: {
+            ...current[teamKey].opponentNotes,
+            [action.slot]: action.note
+          }
+        }
+      };
+    }
+
+    case 'NEXT_CIPHER_ROUND': {
+      const { updatedWhite, updatedBlack, parallelTurns } = initParallelRoundTurns(
+        players,
+        current.whiteTeam,
+        current.blackTeam
+      );
+      return {
+        ...current,
+        phase: 'ENCRYPTING',
+        roundNumber: current.roundNumber + 1,
+        activeTeamTurn: 'white',
+        whiteTeam: updatedWhite,
+        blackTeam: updatedBlack,
+        parallelTurns,
+        currentTurn: parallelTurns.white,
+        lastRevealTurns: undefined
+      };
+    }
+
+    case 'RESET_CIPHER': {
+      return initCipherGameState(players);
+    }
+
+    default:
+      return current;
+  }
 }
