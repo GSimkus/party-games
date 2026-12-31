@@ -22,13 +22,18 @@ export function getNextEncryptorId(
   team: TeamId,
   lastEncryptorId?: string
 ): string {
+  const isPlayable = (p: Player) =>
+    p.role !== 'spectator_tv' && (p.role === 'player' || p.isBot);
+
   const teamPlayers = players.filter(
-    p => p.team === team && (p.role === 'player' || p.isBot) && (p.connected || p.isBot)
+    p => p.team === team && isPlayable(p) && (p.connected || p.isBot)
   );
 
   if (teamPlayers.length === 0) {
-    const fallback = players.filter(p => p.team === team);
-    return fallback[0]?.id || (players[0]?.id ?? '');
+    const teamFallback = players.filter(p => p.team === team && isPlayable(p));
+    if (teamFallback.length > 0) return teamFallback[0].id;
+    const anyPlayable = players.filter(p => isPlayable(p));
+    return anyPlayable[0]?.id ?? '';
   }
 
   if (!lastEncryptorId) {
@@ -42,6 +47,246 @@ export function getNextEncryptorId(
 
   const nextIndex = (lastIndex + 1) % teamPlayers.length;
   return teamPlayers[nextIndex].id;
+}
+
+export function getUnusedSlot(secretCode: [number, number, number]): 1 | 2 | 3 | 4 {
+  const used = new Set(secretCode);
+  for (const slot of [1, 2, 3, 4] as const) {
+    if (!used.has(slot)) return slot;
+  }
+  return 4;
+}
+
+export function getEligibleVoters(
+  players: Player[],
+  votingTeam: TeamId,
+  kind: 'decrypt' | 'intercept',
+  encryptorId?: string
+): Player[] {
+  const pool = players.filter(
+    p =>
+      p.team === votingTeam &&
+      p.role !== 'spectator_tv' &&
+      (p.role === 'player' || p.isBot) &&
+      (p.connected || p.isBot) &&
+      (kind === 'intercept' || p.id !== encryptorId)
+  );
+
+  const humans = pool.filter(p => !p.isBot);
+  if (humans.length > 0) return humans;
+
+  // All-bot team: return a single lead bot so we don't explode RPM
+  const bots = pool.filter(p => p.isBot);
+  if (bots.length === 0) return [];
+  const lead =
+    bots.find(b => b.botType === 'gemini') ||
+    bots.find(b => b.botType === 'local') ||
+    bots[0];
+  return [lead];
+}
+
+export function tallyVotes(
+  votes: Record<string, [number, number, number]>,
+  eligibleVoterIds: string[]
+): {
+  status: 'pending' | 'resolved' | 'tie';
+  winner?: [number, number, number];
+  tally: Array<{ code: [number, number, number]; key: string; count: number; voters: string[] }>;
+} {
+  const counts = new Map<string, { code: [number, number, number]; voters: string[] }>();
+  for (const [voterId, code] of Object.entries(votes)) {
+    const key = code.join('-');
+    const existing = counts.get(key);
+    if (existing) {
+      existing.voters.push(voterId);
+    } else {
+      counts.set(key, { code, voters: [voterId] });
+    }
+  }
+
+  const tally = Array.from(counts.entries())
+    .map(([key, val]) => ({ key, code: val.code, count: val.voters.length, voters: val.voters }))
+    .sort((a, b) => b.count - a.count);
+
+  const requiredCount = Math.max(1, eligibleVoterIds.length);
+  const castCount =
+    eligibleVoterIds.length > 0
+      ? eligibleVoterIds.filter(id => votes[id] !== undefined).length
+      : Object.keys(votes).length;
+
+  if (castCount < requiredCount) {
+    return { status: 'pending', tally };
+  }
+
+  if (tally.length === 0) {
+    return { status: 'pending', tally };
+  }
+
+  const topCount = tally[0].count;
+  const leaders = tally.filter(t => t.count === topCount);
+  if (leaders.length === 1) {
+    return { status: 'resolved', winner: leaders[0].code, tally };
+  }
+
+  return { status: 'tie', tally };
+}
+
+export function checkCipherWinner(
+  updatedWhite: TeamCipherState,
+  updatedBlack: TeamCipherState
+): { winner: TeamId | 'tie' | null; winReason?: string } {
+  const whiteWin = updatedWhite.interceptionTokens >= 2;
+  const blackWin = updatedBlack.interceptionTokens >= 2;
+  const whiteLose = updatedWhite.miscommunicationTokens >= 2;
+  const blackLose = updatedBlack.miscommunicationTokens >= 2;
+
+  if (whiteWin && blackWin) {
+    return {
+      winner: 'tie',
+      winReason: 'Both teams reached 2 Interception tokens simultaneously!'
+    };
+  }
+  if (whiteWin || blackLose) {
+    return {
+      winner: 'white',
+      winReason: whiteWin
+        ? 'White Team reached 2 Interception tokens!'
+        : 'Black Team suffered 2 Miscommunication tokens!'
+    };
+  }
+  if (blackWin || whiteLose) {
+    return {
+      winner: 'black',
+      winReason: blackWin
+        ? 'Black Team reached 2 Interception tokens!'
+        : 'White Team suffered 2 Miscommunication tokens!'
+    };
+  }
+  return { winner: null };
+}
+
+export function evaluateInterceptOnly(
+  turn: RoundTurn,
+  whiteState: TeamCipherState,
+  blackState: TeamCipherState
+): {
+  updatedWhite: TeamCipherState;
+  updatedBlack: TeamCipherState;
+  interceptSuccess: boolean;
+  winner: TeamId | 'tie' | null;
+  winReason?: string;
+} {
+  if (turn.interceptSuccess !== undefined) {
+    return {
+      updatedWhite: whiteState,
+      updatedBlack: blackState,
+      interceptSuccess: turn.interceptSuccess,
+      winner: null
+    };
+  }
+
+  const updatedWhite = { ...whiteState, clueHistory: { ...whiteState.clueHistory } };
+  const updatedBlack = { ...blackState, clueHistory: { ...blackState.clueHistory } };
+  const opposingTeamState = turn.team === 'white' ? updatedBlack : updatedWhite;
+
+  let interceptSuccess = false;
+  if (turn.interceptGuess) {
+    interceptSuccess =
+      turn.interceptGuess[0] === turn.secretCode[0] &&
+      turn.interceptGuess[1] === turn.secretCode[1] &&
+      turn.interceptGuess[2] === turn.secretCode[2];
+
+    if (interceptSuccess) {
+      opposingTeamState.interceptionTokens += 1;
+    }
+  }
+
+  const { winner, winReason } = checkCipherWinner(updatedWhite, updatedBlack);
+  return { updatedWhite, updatedBlack, interceptSuccess, winner, winReason };
+}
+
+export function evaluateDecryptOnly(
+  turn: RoundTurn,
+  whiteState: TeamCipherState,
+  blackState: TeamCipherState
+): {
+  updatedWhite: TeamCipherState;
+  updatedBlack: TeamCipherState;
+  decryptSuccess: boolean;
+  winner: TeamId | 'tie' | null;
+  winReason?: string;
+} {
+  if (turn.decryptSuccess !== undefined) {
+    return {
+      updatedWhite: whiteState,
+      updatedBlack: blackState,
+      decryptSuccess: turn.decryptSuccess,
+      winner: null
+    };
+  }
+
+  const updatedWhite = { ...whiteState, clueHistory: { ...whiteState.clueHistory } };
+  const updatedBlack = { ...blackState, clueHistory: { ...blackState.clueHistory } };
+  const currentTeamState = turn.team === 'white' ? updatedWhite : updatedBlack;
+
+  turn.secretCode.forEach((slot, idx) => {
+    const clueText = turn.clues[idx]?.trim();
+    if (clueText) {
+      const existing = currentTeamState.clueHistory[slot] || [];
+      if (!existing.includes(clueText)) {
+        currentTeamState.clueHistory[slot] = [...existing, clueText];
+      }
+    }
+  });
+
+  let decryptSuccess = true;
+  if (turn.decryptGuess) {
+    decryptSuccess =
+      turn.decryptGuess[0] === turn.secretCode[0] &&
+      turn.decryptGuess[1] === turn.secretCode[1] &&
+      turn.decryptGuess[2] === turn.secretCode[2];
+
+    if (!decryptSuccess) {
+      currentTeamState.miscommunicationTokens += 1;
+    }
+  }
+
+  const { winner, winReason } = checkCipherWinner(updatedWhite, updatedBlack);
+  return { updatedWhite, updatedBlack, decryptSuccess, winner, winReason };
+}
+
+export function initParallelRoundTurns(
+  players: Player[],
+  whiteState: TeamCipherState,
+  blackState: TeamCipherState
+): {
+  updatedWhite: TeamCipherState;
+  updatedBlack: TeamCipherState;
+  parallelTurns: { white: RoundTurn; black: RoundTurn };
+} {
+  const whiteEncryptor = getNextEncryptorId(players, 'white', whiteState.lastEncryptorId);
+  const blackEncryptor = getNextEncryptorId(players, 'black', blackState.lastEncryptorId);
+
+  return {
+    updatedWhite: { ...whiteState, lastEncryptorId: whiteEncryptor },
+    updatedBlack: { ...blackState, lastEncryptorId: blackEncryptor },
+    parallelTurns: {
+      white: {
+        team: 'white',
+        encryptorId: whiteEncryptor,
+        secretCode: generateRandomCipherCode(),
+        clues: ['', '', ''],
+        cluesSubmitted: false
+      },
+      black: {
+        team: 'black',
+        encryptorId: blackEncryptor,
+        secretCode: generateRandomCipherCode(),
+        clues: ['', '', ''],
+        cluesSubmitted: false
+      }
+    }
+  };
 }
 
 export function initCipherGameState(players: Player[]): CipherGameState {

@@ -508,20 +508,49 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                 <div className="text-center flex flex-col items-center gap-3">
                   <span className="stamp-round text-xs px-3 py-1 bg-white/10">
                     ROUND {String(cipherState.roundNumber).padStart(2, '0')} &mdash;{' '}
-                    {cipherState.activeTeamTurn.toUpperCase()} TEAM TURN
+                    {cipherState.parallelTurns
+                      ? 'SIMULTANEOUS ROUND'
+                      : `${cipherState.activeTeamTurn.toUpperCase()} TEAM TURN`}
                   </span>
 
-                  {cipherState.currentTurn?.clues.some(c => !!c) && (
-                    <div className="flex justify-center gap-3 flex-wrap">
-                      {cipherState.currentTurn.clues.map((c, i) => (
-                        <span
-                          key={i}
-                          className="c-clue-slip px-5 py-2.5 font-mono font-bold text-lg uppercase"
-                        >
-                          &ldquo;{c}&rdquo;
-                        </span>
-                      ))}
+                  {cipherState.parallelTurns ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-4xl">
+                      {(['white', 'black'] as const).map((t) => {
+                        const turn = cipherState.parallelTurns![t];
+                        return (
+                          <div key={t} className="flex flex-col items-center gap-2">
+                            <span className="font-mono text-[10px] uppercase tracking-widest opacity-70">
+                              {t} clues {turn.cluesSubmitted ? '' : '(composing...)'}
+                            </span>
+                            {turn.cluesSubmitted && (
+                              <div className="flex justify-center gap-2 flex-wrap">
+                                {turn.clues.map((c, i) => (
+                                  <span
+                                    key={i}
+                                    className="c-clue-slip px-4 py-1.5 font-mono font-bold text-sm uppercase"
+                                  >
+                                    &ldquo;{c}&rdquo;
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
+                  ) : (
+                    cipherState.currentTurn?.clues.some(c => !!c) && (
+                      <div className="flex justify-center gap-3 flex-wrap">
+                        {cipherState.currentTurn.clues.map((c, i) => (
+                          <span
+                            key={i}
+                            className="c-clue-slip px-5 py-2.5 font-mono font-bold text-lg uppercase"
+                          >
+                            &ldquo;{c}&rdquo;
+                          </span>
+                        ))}
+                      </div>
+                    )
                   )}
                   {isHost && sketchState?.phase === 'FINALE_REVEAL' && (
                     <div className="flex justify-center mt-1">

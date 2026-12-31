@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { evaluateTurnOutcome, initTeamState, getNextEncryptorId, initCipherGameState } from '../cipherLogic';
+import {
+  evaluateTurnOutcome,
+  initTeamState,
+  getNextEncryptorId,
+  initCipherGameState,
+  getUnusedSlot,
+  getEligibleVoters,
+  tallyVotes,
+  evaluateInterceptOnly,
+  evaluateDecryptOnly,
+  initParallelRoundTurns
+} from '../cipherLogic';
 import { RoundTurn } from '../../../types/cipher';
 import { Player } from '../../../types/network';
 
@@ -233,6 +244,163 @@ describe('Cipher (Decrypto) Game Logic', () => {
       expect(state.currentTurn?.encryptorId).toBe('alice');
       expect(state.whiteTeam.lastEncryptorId).toBe('alice');
       expect(state.blackTeam.lastEncryptorId).toBeUndefined();
+    });
+
+    it('never assigns a spectator_tv (Living Room TV) as encryptor even when it is players[0]', () => {
+      const tv: Player = {
+        id: 'tv-1',
+        name: 'Living Room TV',
+        avatar: '📺',
+        color: '#000',
+        role: 'spectator_tv',
+        team: 'white',
+        isHost: true,
+        connected: true,
+        isBot: false
+      };
+      const players = [tv, createPlayer('alice', 'white'), createPlayer('bot-1', 'black', true)];
+
+      expect(getNextEncryptorId(players, 'white')).toBe('alice');
+      expect(getNextEncryptorId(players, 'black')).toBe('bot-1');
+    });
+
+    it('falls back to another playable player rather than spectator_tv when a team is empty', () => {
+      const tv: Player = {
+        id: 'tv-1',
+        name: 'Living Room TV',
+        avatar: '📺',
+        color: '#000',
+        role: 'spectator_tv',
+        team: 'white',
+        isHost: true,
+        connected: true,
+        isBot: false
+      };
+      const players = [tv, createPlayer('alice', 'white')];
+
+      expect(getNextEncryptorId(players, 'black')).toBe('alice');
+    });
+  });
+
+  describe('Non-target slot, Majority Voting & Parallel Turn Evaluation', () => {
+    const createPlayer = (
+      id: string,
+      team: 'white' | 'black',
+      isBot = false,
+      botType?: 'chaos' | 'local' | 'gemini'
+    ): Player => ({
+      id,
+      name: id,
+      avatar: '👤',
+      color: '#fff',
+      role: 'player',
+      team,
+      isHost: false,
+      connected: true,
+      isBot,
+      botType
+    });
+
+    it('returns the unused 4th keyword slot', () => {
+      expect(getUnusedSlot([1, 2, 3])).toBe(4);
+      expect(getUnusedSlot([2, 4, 1])).toBe(3);
+      expect(getUnusedSlot([3, 4, 2])).toBe(1);
+      expect(getUnusedSlot([1, 4, 3])).toBe(2);
+    });
+
+    it('uses Human Absolute Override and single lead bot in getEligibleVoters', () => {
+      const players = [
+        createPlayer('h1', 'white', false),
+        createPlayer('h2', 'white', false),
+        createPlayer('b-w', 'white', true, 'gemini'),
+        createPlayer('b-b1', 'black', true, 'chaos'),
+        createPlayer('b-b2', 'black', true, 'gemini')
+      ];
+
+      expect(getEligibleVoters(players, 'white', 'intercept').map(p => p.id)).toEqual(['h1', 'h2']);
+      expect(getEligibleVoters(players, 'white', 'decrypt', 'h1').map(p => p.id)).toEqual(['h2']);
+      expect(getEligibleVoters(players, 'black', 'intercept').map(p => p.id)).toEqual(['b-b2']);
+    });
+
+    it('tallies majority votes and detects ties cleanly', () => {
+      expect(tallyVotes({ h1: [1, 2, 3] }, ['h1', 'h2']).status).toBe('pending');
+
+      const tie = tallyVotes({ h1: [1, 2, 3], h2: [3, 2, 1] }, ['h1', 'h2']);
+      expect(tie.status).toBe('tie');
+      expect(tie.winner).toBeUndefined();
+
+      const majority = tallyVotes(
+        { h1: [1, 2, 3], h2: [3, 2, 1], h3: [1, 2, 3] },
+        ['h1', 'h2', 'h3']
+      );
+      expect(majority.status).toBe('resolved');
+      expect(majority.winner).toEqual([1, 2, 3]);
+    });
+
+    it('evaluates intercept immediately and triggers GAME_OVER before decrypt if 2nd token is earned', () => {
+      const whiteState = initTeamState(['APPLE', 'MOON', 'RIVER', 'BICYCLE']);
+      const blackState = initTeamState(['FIRE', 'COFFEE', 'CLOCK', 'MOUNTAIN']);
+      blackState.interceptionTokens = 1;
+
+      const turn: RoundTurn = {
+        team: 'white',
+        encryptorId: 'alice',
+        secretCode: [1, 2, 3],
+        clues: ['Red', 'Sky', 'Water'],
+        cluesSubmitted: true,
+        interceptGuess: [1, 2, 3]
+      };
+
+      const res = evaluateInterceptOnly(turn, whiteState, blackState);
+      expect(res.interceptSuccess).toBe(true);
+      expect(res.updatedBlack.interceptionTokens).toBe(2);
+      expect(res.winner).toBe('black');
+
+      // Idempotent second call does not increment again
+      const second = evaluateInterceptOnly(
+        { ...turn, interceptSuccess: true },
+        res.updatedWhite,
+        res.updatedBlack
+      );
+      expect(second.updatedBlack.interceptionTokens).toBe(2);
+    });
+
+    it('evaluates decrypt separately, updates clueHistory once, and checks miscommunication loss', () => {
+      const whiteState = initTeamState(['APPLE', 'MOON', 'RIVER', 'BICYCLE']);
+      const blackState = initTeamState(['FIRE', 'COFFEE', 'CLOCK', 'MOUNTAIN']);
+      whiteState.miscommunicationTokens = 1;
+
+      const turn: RoundTurn = {
+        team: 'white',
+        encryptorId: 'alice',
+        secretCode: [1, 2, 3],
+        clues: ['Red', 'Sky', 'Water'],
+        cluesSubmitted: true,
+        decryptGuess: [1, 3, 2]
+      };
+
+      const res = evaluateDecryptOnly(turn, whiteState, blackState);
+      expect(res.decryptSuccess).toBe(false);
+      expect(res.updatedWhite.miscommunicationTokens).toBe(2);
+      expect(res.updatedWhite.clueHistory[1]).toEqual(['Red']);
+      expect(res.winner).toBe('black');
+    });
+
+    it('initializes parallel turns for both teams with rotated encryptors', () => {
+      const players = [
+        createPlayer('w1', 'white'),
+        createPlayer('w2', 'white'),
+        createPlayer('b1', 'black'),
+        createPlayer('b2', 'black')
+      ];
+      const whiteState = { ...initTeamState(['A', 'B', 'C', 'D']), lastEncryptorId: 'w1' };
+      const blackState = { ...initTeamState(['E', 'F', 'G', 'H']), lastEncryptorId: 'b1' };
+
+      const res = initParallelRoundTurns(players, whiteState, blackState);
+      expect(res.parallelTurns.white.encryptorId).toBe('w2');
+      expect(res.parallelTurns.black.encryptorId).toBe('b2');
+      expect(res.parallelTurns.white.cluesSubmitted).toBe(false);
+      expect(res.parallelTurns.black.cluesSubmitted).toBe(false);
     });
   });
 });

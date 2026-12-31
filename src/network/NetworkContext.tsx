@@ -12,7 +12,12 @@ import {
 import { getRandomCard } from '../games/spectrum/spectrumDecks';
 import {
   evaluateTurnOutcome,
+  evaluateInterceptOnly,
+  evaluateDecryptOnly,
+  getEligibleVoters,
+  tallyVotes,
   initCipherGameState,
+  initParallelRoundTurns,
   getNextEncryptorId
 } from '../games/cipher/cipherLogic';
 import { generateRandomCipherCode } from '../games/cipher/cipherWordList';
@@ -357,218 +362,220 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Cipher Bot Coordinator on Host
   useEffect(() => {
-    if (!isHost || !cipherState || !cipherState.currentTurn) return;
+    if (!isHost || !cipherState) return;
 
-    const { phase, currentTurn, activeTeamTurn, roundNumber } = cipherState;
+    const { phase, roundNumber, activeTeamTurn, parallelTurns, currentTurn } = cipherState;
     const currentRound = roundNumber;
-    const currentTeam = activeTeamTurn;
+    const timers: ReturnType<typeof setTimeout>[] = [];
 
-    // 1. Bot as Encryptor
-    if (phase === 'ENCRYPTING') {
-      const encryptor = players.find(p => p.id === currentTurn.encryptorId);
-      if (encryptor?.isBot) {
-        const timer = setTimeout(async () => {
-          // Check if game is still in the same round and phase before calling API
-          const preCheck = hostStateRef.current.cipher;
-          if (
-            !preCheck ||
-            preCheck.phase !== 'ENCRYPTING' ||
-            preCheck.roundNumber !== currentRound ||
-            preCheck.activeTeamTurn !== currentTeam
-          ) {
-            return;
-          }
+    const withBotTimeout = async <T,>(promise: Promise<T>, fallback: T, ms = 12000): Promise<T> => {
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          promise,
+          new Promise<T>((resolve) => {
+            timeoutId = setTimeout(() => resolve(fallback), ms);
+          })
+        ]);
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
+    };
 
-          const botModel =
-            encryptor.botCreativeModel ||
-            hostStateRef.current.creativeModel ||
-            encryptor.botModel ||
-            hostStateRef.current.model ||
-            DEFAULT_GEMINI_MODEL;
-          const thinking = encryptor.botThinkingLevel || hostStateRef.current.thinkingLevel;
-          const teamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
-          const usedClues = Object.values(teamState.clueHistory).flat();
-          const result = await botService.generateCipherClues(
+    const scheduleBotEncrypt = (turn: RoundTurn, delayMs: number) => {
+      if (turn.cluesSubmitted || (turn.clues.every(c => c && c.trim()))) return;
+      const encryptor = players.find(p => p.id === turn.encryptorId);
+      if (!encryptor?.isBot) return;
+      const targetTeam = turn.team;
+
+      timers.push(setTimeout(async () => {
+        const preCheck = hostStateRef.current.cipher;
+        if (!preCheck || preCheck.phase === 'GAME_OVER' || preCheck.phase === 'ROUND_REVEAL' || preCheck.roundNumber !== currentRound) {
+          return;
+        }
+        const liveTurn = preCheck.parallelTurns ? preCheck.parallelTurns[targetTeam] : preCheck.currentTurn;
+        if (!liveTurn || liveTurn.cluesSubmitted || liveTurn.clues.every(c => c && c.trim())) return;
+
+        const botModel =
+          encryptor.botCreativeModel ||
+          hostStateRef.current.creativeModel ||
+          encryptor.botModel ||
+          hostStateRef.current.model ||
+          DEFAULT_GEMINI_MODEL;
+        const thinking = encryptor.botThinkingLevel || hostStateRef.current.thinkingLevel;
+        const teamState = targetTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
+        const usedClues = Object.values(teamState.clueHistory).flat();
+        const fallbackClues = await botService.generateCipherClues('chaos', liveTurn.secretCode, teamState.keywords);
+        const result = await withBotTimeout(
+          botService.generateCipherClues(
             encryptor.botType || 'chaos',
-            preCheck.currentTurn?.secretCode || currentTurn.secretCode,
+            liveTurn.secretCode,
             teamState.keywords,
             hostStateRef.current.apiKey,
             botModel,
             encryptor.systemPrompt,
             usedClues,
             thinking
-          );
-
-          // Verify game state hasn't moved on during the async API call
-          const postCheck = hostStateRef.current.cipher;
-          if (
-            !postCheck ||
-            postCheck.phase !== 'ENCRYPTING' ||
-            postCheck.roundNumber !== currentRound ||
-            postCheck.activeTeamTurn !== currentTeam
-          ) {
-            return;
-          }
-
-          if (result.clues && result.clues.length === 3 && result.clues.every(c => c && c.trim())) {
-            dispatchCipherAction({
-              type: 'SUBMIT_CLUES',
-              clues: result.clues
-            });
-          }
-        }, 1800);
-
-        return () => clearTimeout(timer);
-      }
-    }
-
-    // 2. Bots as Guessers (INTERCEPTING and DECRYPTING)
-    if (phase === 'INTERCEPTING' || phase === 'DECRYPTING') {
-      // Must have valid transmitted clues before guessing
-      if (currentTurn.clues.some(c => !c || !c.trim())) {
-        return;
-      }
-
-      // Intercept Guess (Opposing Team) — skipped in Round 1 (no clue history yet)
-      if (currentRound > 1 && !currentTurn.interceptGuess) {
-        const opposingTeam: TeamId = activeTeamTurn === 'white' ? 'black' : 'white';
-        const opposingPlayers = players.filter(
-          p => p.team === opposingTeam && (p.role === 'player' || p.isBot) && (p.connected || p.isBot)
+          ),
+          fallbackClues
         );
-        const opposingHumans = opposingPlayers.filter(p => !p.isBot);
 
-        // Human Absolute Override: only auto-submit if NO human players on opposing team
-        if (opposingHumans.length === 0) {
-          const botCandidates = opposingPlayers.filter(p => p.isBot);
-          if (botCandidates.length > 0) {
-            const leadBot =
-              botCandidates.find(b => b.botType === 'gemini') ||
-              botCandidates.find(b => b.botType === 'local') ||
-              botCandidates[0];
-            const timer = setTimeout(async () => {
-              const preCheck = hostStateRef.current.cipher;
-              if (
-                !preCheck ||
-                (preCheck.phase !== 'INTERCEPTING' && preCheck.phase !== 'DECRYPTING') ||
-                preCheck.roundNumber !== currentRound ||
-                preCheck.activeTeamTurn !== currentTeam ||
-                preCheck.currentTurn?.interceptGuess !== undefined
-              ) {
-                return;
-              }
-
-              const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
-              const thinking = leadBot.botThinkingLevel || hostStateRef.current.thinkingLevel;
-              const targetTeamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
-              const result = await botService.generateCipherInterceptGuess(
-                leadBot.botType || 'chaos',
-                preCheck.currentTurn?.clues || currentTurn.clues,
-                targetTeamState.clueHistory,
-                hostStateRef.current.apiKey,
-                botModel,
-                leadBot.systemPrompt,
-                thinking
-              );
-
-              const postCheck = hostStateRef.current.cipher;
-              if (
-                !postCheck ||
-                (postCheck.phase !== 'INTERCEPTING' && postCheck.phase !== 'DECRYPTING') ||
-                postCheck.roundNumber !== currentRound ||
-                postCheck.activeTeamTurn !== currentTeam ||
-                postCheck.currentTurn?.interceptGuess !== undefined
-              ) {
-                return;
-              }
-
-              dispatchCipherAction({
-                type: 'SUBMIT_INTERCEPT_GUESS',
-                guess: result.guess
-              });
-            }, 2000);
-
-            return () => clearTimeout(timer);
-          }
+        const postCheck = hostStateRef.current.cipher;
+        if (!postCheck || postCheck.phase === 'GAME_OVER' || postCheck.phase === 'ROUND_REVEAL' || postCheck.roundNumber !== currentRound) {
+          return;
         }
-      }
+        const postTurn = postCheck.parallelTurns ? postCheck.parallelTurns[targetTeam] : postCheck.currentTurn;
+        if (!postTurn || postTurn.cluesSubmitted || postTurn.clues.every(c => c && c.trim())) return;
 
-      // Decrypt Guess (Active Team Teammates)
-      if (!currentTurn.decryptGuess) {
-        const activeGuessers = players.filter(
-          p => p.team === activeTeamTurn && p.id !== currentTurn.encryptorId && (p.role === 'player' || p.isBot) && (p.connected || p.isBot)
+        if (result.clues && result.clues.length === 3 && result.clues.every(c => c && c.trim())) {
+          dispatchCipherAction({
+            type: 'SUBMIT_CLUES',
+            clues: result.clues,
+            team: targetTeam
+          });
+        }
+      }, delayMs));
+    };
+
+    const scheduleBotIntercept = (turn: RoundTurn, delayMs: number) => {
+      if (currentRound <= 1) return;
+      if (turn.clues.some(c => !c || !c.trim())) return;
+      if (turn.interceptGuess !== undefined || turn.interceptSuccess !== undefined) return;
+      const targetTeam = turn.team;
+      const opposingTeam: TeamId = targetTeam === 'white' ? 'black' : 'white';
+      const voters = getEligibleVoters(hostStateRef.current.players, opposingTeam, 'intercept');
+      if (voters.length !== 1 || !voters[0].isBot) return;
+      const leadBot = voters[0];
+
+      timers.push(setTimeout(async () => {
+        const preCheck = hostStateRef.current.cipher;
+        if (!preCheck || preCheck.phase === 'GAME_OVER' || preCheck.phase === 'ROUND_REVEAL' || preCheck.roundNumber !== currentRound) {
+          return;
+        }
+        const liveTurn = preCheck.parallelTurns ? preCheck.parallelTurns[targetTeam] : preCheck.currentTurn;
+        if (!liveTurn || liveTurn.interceptGuess !== undefined || liveTurn.interceptSuccess !== undefined) return;
+
+        const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+        const thinking = leadBot.botThinkingLevel || hostStateRef.current.thinkingLevel;
+        const targetTeamState = targetTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
+        const result = await withBotTimeout(
+          botService.generateCipherInterceptGuess(
+            leadBot.botType || 'chaos',
+            liveTurn.clues,
+            targetTeamState.clueHistory,
+            hostStateRef.current.apiKey,
+            botModel,
+            leadBot.systemPrompt,
+            thinking
+          ),
+          { guess: generateRandomCipherCode(), reasoning: 'Timeout fallback intercept.' }
         );
-        const activeHumans = activeGuessers.filter(p => !p.isBot);
 
-        // Human Absolute Override: only auto-submit if NO human teammates
-        if (activeHumans.length === 0) {
-          const botCandidates = activeGuessers.filter(p => p.isBot);
-          if (botCandidates.length > 0) {
-            const leadBot =
-              botCandidates.find(b => b.botType === 'gemini') ||
-              botCandidates.find(b => b.botType === 'local') ||
-              botCandidates[0];
-            const timer = setTimeout(async () => {
-              const preCheck = hostStateRef.current.cipher;
-              if (
-                !preCheck ||
-                (preCheck.phase !== 'INTERCEPTING' && preCheck.phase !== 'DECRYPTING') ||
-                preCheck.roundNumber !== currentRound ||
-                preCheck.activeTeamTurn !== currentTeam ||
-                preCheck.currentTurn?.decryptGuess !== undefined
-              ) {
-                return;
-              }
-
-              const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
-              const thinking = leadBot.botThinkingLevel || hostStateRef.current.thinkingLevel;
-              const teamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
-              const result = await botService.generateCipherDecryptGuess(
-                leadBot.botType || 'chaos',
-                preCheck.currentTurn?.clues || currentTurn.clues,
-                teamState.keywords,
-                hostStateRef.current.apiKey,
-                botModel,
-                leadBot.systemPrompt,
-                thinking
-              );
-
-              const postCheck = hostStateRef.current.cipher;
-              if (
-                !postCheck ||
-                (postCheck.phase !== 'INTERCEPTING' && postCheck.phase !== 'DECRYPTING') ||
-                postCheck.roundNumber !== currentRound ||
-                postCheck.activeTeamTurn !== currentTeam ||
-                postCheck.currentTurn?.decryptGuess !== undefined
-              ) {
-                return;
-              }
-
-              dispatchCipherAction({
-                type: 'SUBMIT_DECRYPT_GUESS',
-                guess: result.guess
-              });
-            }, 2300);
-
-            return () => clearTimeout(timer);
-          }
+        const postCheck = hostStateRef.current.cipher;
+        if (!postCheck || postCheck.phase === 'GAME_OVER' || postCheck.phase === 'ROUND_REVEAL' || postCheck.roundNumber !== currentRound) {
+          return;
         }
+        const postTurn = postCheck.parallelTurns ? postCheck.parallelTurns[targetTeam] : postCheck.currentTurn;
+        if (!postTurn || postTurn.interceptGuess !== undefined || postTurn.interceptSuccess !== undefined) return;
+
+        dispatchCipherAction({
+          type: 'SUBMIT_INTERCEPT_GUESS',
+          guess: result.guess,
+          team: targetTeam,
+          voterId: leadBot.id
+        });
+      }, delayMs));
+    };
+
+    const scheduleBotDecrypt = (turn: RoundTurn, delayMs: number) => {
+      if (turn.clues.some(c => !c || !c.trim())) return;
+      if (turn.decryptGuess !== undefined || turn.decryptSuccess !== undefined) return;
+      const targetTeam = turn.team;
+      const opposingTeam: TeamId = targetTeam === 'white' ? 'black' : 'white';
+
+      // In Round 2+ parallel mode, wait until this team has completed intercepting the opponent's turn
+      if (parallelTurns) {
+        const oppTurn = parallelTurns[opposingTeam];
+        if (oppTurn.interceptSuccess === undefined) return;
       }
-    }
-    // 30s auto-advance on ROUND_REVEAL so Cipher never hangs in TV-hosted / all-bot games
+
+      const voters = getEligibleVoters(hostStateRef.current.players, targetTeam, 'decrypt', turn.encryptorId);
+      if (voters.length !== 1 || !voters[0].isBot) return;
+      const leadBot = voters[0];
+
+      timers.push(setTimeout(async () => {
+        const preCheck = hostStateRef.current.cipher;
+        if (!preCheck || preCheck.phase === 'GAME_OVER' || preCheck.phase === 'ROUND_REVEAL' || preCheck.roundNumber !== currentRound) {
+          return;
+        }
+        const liveTurn = preCheck.parallelTurns ? preCheck.parallelTurns[targetTeam] : preCheck.currentTurn;
+        if (!liveTurn || liveTurn.decryptGuess !== undefined || liveTurn.decryptSuccess !== undefined) return;
+
+        const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+        const thinking = leadBot.botThinkingLevel || hostStateRef.current.thinkingLevel;
+        const teamState = targetTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
+        const result = await withBotTimeout(
+          botService.generateCipherDecryptGuess(
+            leadBot.botType || 'chaos',
+            liveTurn.clues,
+            teamState.keywords,
+            hostStateRef.current.apiKey,
+            botModel,
+            leadBot.systemPrompt,
+            thinking
+          ),
+          { guess: generateRandomCipherCode(), reasoning: 'Timeout fallback decrypt.' }
+        );
+
+        const postCheck = hostStateRef.current.cipher;
+        if (!postCheck || postCheck.phase === 'GAME_OVER' || postCheck.phase === 'ROUND_REVEAL' || postCheck.roundNumber !== currentRound) {
+          return;
+        }
+        const postTurn = postCheck.parallelTurns ? postCheck.parallelTurns[targetTeam] : postCheck.currentTurn;
+        if (!postTurn || postTurn.decryptGuess !== undefined || postTurn.decryptSuccess !== undefined) return;
+
+        dispatchCipherAction({
+          type: 'SUBMIT_DECRYPT_GUESS',
+          guess: result.guess,
+          team: targetTeam,
+          voterId: leadBot.id
+        });
+      }, delayMs));
+    };
+
     if (phase === 'ROUND_REVEAL') {
-      const timer = setTimeout(() => {
+      timers.push(setTimeout(() => {
         const cur = hostStateRef.current.cipher;
         if (
           cur &&
           cur.phase === 'ROUND_REVEAL' &&
           cur.roundNumber === currentRound &&
-          cur.activeTeamTurn === currentTeam
+          cur.activeTeamTurn === activeTeamTurn
         ) {
           dispatchCipherAction({ type: 'NEXT_CIPHER_ROUND' });
         }
-      }, 30000);
-      return () => clearTimeout(timer);
+      }, 30000));
+    } else if (phase !== 'GAME_OVER') {
+      if (parallelTurns) {
+        (['white', 'black'] as const).forEach((team, idx) => {
+          const t = parallelTurns[team];
+          scheduleBotEncrypt(t, 1600 + idx * 350);
+          scheduleBotIntercept(t, 1800 + idx * 350);
+          scheduleBotDecrypt(t, 2000 + idx * 350);
+        });
+      } else if (currentTurn) {
+        if (phase === 'ENCRYPTING') {
+          scheduleBotEncrypt(currentTurn, 1800);
+        } else if (phase === 'INTERCEPTING' || phase === 'DECRYPTING') {
+          scheduleBotIntercept(currentTurn, 2000);
+          scheduleBotDecrypt(currentTurn, 2300);
+        }
+      }
     }
+
+    return () => {
+      timers.forEach(clearTimeout);
+    };
   }, [
     isHost,
     cipherState?.roundNumber,
@@ -578,7 +585,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     cipherState?.currentTurn?.clues?.join('|'),
     cipherState?.currentTurn?.interceptGuess?.join('-'),
     cipherState?.currentTurn?.decryptGuess?.join('-'),
-    players.map(p => `${p.id}:${p.team}:${p.isBot}`).join(',')
+    cipherState?.parallelTurns?.white?.cluesSubmitted,
+    cipherState?.parallelTurns?.black?.cluesSubmitted,
+    cipherState?.parallelTurns?.white?.interceptSuccess,
+    cipherState?.parallelTurns?.black?.interceptSuccess,
+    cipherState?.parallelTurns?.white?.decryptSuccess,
+    cipherState?.parallelTurns?.black?.decryptSuccess,
+    players.map(p => `${p.id}:${p.team}:${p.role}:${p.isBot}`).join(',')
   ]);
 
   // Sketch Bot Coordinator on Host
@@ -1199,15 +1212,18 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  // Host: Cipher State Machine
+  // Host: Cipher State Machine (Round 1 sequential no-intercept; Round 2+ simultaneous parallel + majority vote)
   const processCipherActionOnHost = (action: CipherAction) => {
     const current = hostStateRef.current.cipher;
     if (!current) return;
 
+    const commitCipher = (next: CipherGameState) => {
+      setCipherState(next);
+      hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+    };
+
     switch (action.type) {
       case 'SUBMIT_CLUES': {
-        if (!current.currentTurn) return;
-        if (current.phase !== 'ENCRYPTING') return;
         if (!action.clues || action.clues.length !== 3 || action.clues.some(c => !c || !c.trim())) {
           return;
         }
@@ -1216,93 +1232,302 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           action.clues[1].trim(),
           action.clues[2].trim()
         ];
-        const updatedTurn = { ...current.currentTurn, clues: cleanedClues };
+
+        // Round 2+ parallel mode
+        if (current.parallelTurns) {
+          const targetTeam: TeamId = action.team || current.activeTeamTurn;
+          const targetTurn = current.parallelTurns[targetTeam];
+          if (targetTurn.cluesSubmitted) return;
+          const updatedTurn: RoundTurn = {
+            ...targetTurn,
+            clues: cleanedClues,
+            cluesSubmitted: true
+          };
+          const nextParallel = {
+            ...current.parallelTurns,
+            [targetTeam]: updatedTurn
+          };
+          const next: CipherGameState = {
+            ...current,
+            phase: 'INTERCEPTING',
+            parallelTurns: nextParallel,
+            currentTurn: updatedTurn
+          };
+          commitCipher(next);
+          break;
+        }
+
+        // Round 1 sequential mode
+        if (!current.currentTurn || current.phase !== 'ENCRYPTING') return;
+        const updatedTurn: RoundTurn = {
+          ...current.currentTurn,
+          clues: cleanedClues,
+          cluesSubmitted: true
+        };
         const next: CipherGameState = {
           ...current,
           phase: current.roundNumber === 1 ? 'DECRYPTING' : 'INTERCEPTING',
           currentTurn: updatedTurn
         };
-        setCipherState(next);
-        hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+        commitCipher(next);
         break;
       }
       case 'SUBMIT_INTERCEPT_GUESS': {
-        if (!current.currentTurn) return;
         if (current.roundNumber === 1) return; // No interceptions in Round 1
-        if (current.phase !== 'INTERCEPTING' && current.phase !== 'DECRYPTING') return;
-        if (current.currentTurn.clues.some(c => !c || !c.trim())) return;
-        if (current.currentTurn.interceptGuess !== undefined) return;
-        if (current.currentTurn.interceptSuccess !== undefined) return;
+        if (current.phase === 'GAME_OVER' || current.phase === 'ROUND_REVEAL') return;
 
-        const updatedTurn = { ...current.currentTurn, interceptGuess: action.guess };
-        // Check if decrypt is also submitted
-        if (updatedTurn.decryptGuess) {
-          // Both submitted -> evaluate!
-          const outcome = evaluateTurnOutcome(updatedTurn, current.whiteTeam, current.blackTeam);
-          const evaluatedTurn: RoundTurn = {
-            ...updatedTurn,
-            interceptSuccess: outcome.interceptSuccess,
-            decryptSuccess: outcome.decryptSuccess
-          };
-          const next: CipherGameState = {
+        const targetTeam: TeamId = action.team || current.activeTeamTurn;
+        const baseTurn = current.parallelTurns ? current.parallelTurns[targetTeam] : current.currentTurn;
+        if (!baseTurn) return;
+        if (baseTurn.clues.some(c => !c || !c.trim())) return;
+        if (baseTurn.interceptGuess !== undefined || baseTurn.interceptSuccess !== undefined) return;
+
+        // Majority vote handling
+        const opposingTeam: TeamId = targetTeam === 'white' ? 'black' : 'white';
+        const eligibleIds = getEligibleVoters(hostStateRef.current.players, opposingTeam, 'intercept').map(p => p.id);
+        let resolvedGuess: [number, number, number] | undefined;
+        let updatedTurn: RoundTurn = { ...baseTurn };
+
+        if (action.voterId && eligibleIds.length > 1) {
+          const votes = { ...(baseTurn.interceptVotes || {}), [action.voterId]: action.guess };
+          const result = tallyVotes(votes, eligibleIds);
+          if (result.status === 'pending') {
+            updatedTurn = { ...baseTurn, interceptVotes: votes, interceptTie: false };
+          } else if (result.status === 'tie') {
+            updatedTurn = {
+              ...baseTurn,
+              interceptVotes: {},
+              interceptTie: true,
+              interceptTiedVotes: votes
+            };
+          } else {
+            updatedTurn = {
+              ...baseTurn,
+              interceptVotes: votes,
+              interceptTie: false,
+              interceptTiedVotes: undefined
+            };
+            resolvedGuess = result.winner;
+          }
+        } else {
+          resolvedGuess = action.guess;
+        }
+
+        if (!resolvedGuess) {
+          const next: CipherGameState = current.parallelTurns
+            ? {
+                ...current,
+                parallelTurns: { ...current.parallelTurns, [targetTeam]: updatedTurn },
+                currentTurn: current.currentTurn?.team === targetTeam ? updatedTurn : current.currentTurn
+              }
+            : { ...current, currentTurn: updatedTurn };
+          commitCipher(next);
+          break;
+        }
+
+        // Consensus reached — immediately evaluate intercept & check for GAME_OVER!
+        updatedTurn = { ...updatedTurn, interceptGuess: resolvedGuess };
+        const intOutcome = evaluateInterceptOnly(updatedTurn, current.whiteTeam, current.blackTeam);
+        updatedTurn = { ...updatedTurn, interceptSuccess: intOutcome.interceptSuccess };
+
+        if (current.parallelTurns) {
+          const nextParallel = { ...current.parallelTurns, [targetTeam]: updatedTurn };
+          if (intOutcome.winner) {
+            const finishedTurns = [nextParallel.white, nextParallel.black];
+            commitCipher({
+              ...current,
+              phase: 'GAME_OVER',
+              whiteTeam: intOutcome.updatedWhite,
+              blackTeam: intOutcome.updatedBlack,
+              parallelTurns: nextParallel,
+              currentTurn: updatedTurn,
+              lastRevealTurns: finishedTurns,
+              history: [...finishedTurns, ...current.history],
+              winner: intOutcome.winner,
+              winReason: intOutcome.winReason
+            });
+            break;
+          }
+
+          const bothDone =
+            nextParallel.white.interceptSuccess !== undefined &&
+            nextParallel.white.decryptSuccess !== undefined &&
+            nextParallel.black.interceptSuccess !== undefined &&
+            nextParallel.black.decryptSuccess !== undefined;
+
+          commitCipher({
             ...current,
-            phase: outcome.winner ? 'GAME_OVER' : 'ROUND_REVEAL',
-            whiteTeam: outcome.updatedWhite,
-            blackTeam: outcome.updatedBlack,
+            phase: bothDone ? 'ROUND_REVEAL' : 'DECRYPTING',
+            whiteTeam: intOutcome.updatedWhite,
+            blackTeam: intOutcome.updatedBlack,
+            parallelTurns: nextParallel,
+            currentTurn: updatedTurn,
+            lastRevealTurns: bothDone ? [nextParallel.white, nextParallel.black] : current.lastRevealTurns,
+            history: bothDone ? [nextParallel.white, nextParallel.black, ...current.history] : current.history
+          });
+          break;
+        }
+
+        // Fallback non-parallel path (shouldn't occur on Round 2+, kept safe)
+        if (intOutcome.winner) {
+          commitCipher({
+            ...current,
+            phase: 'GAME_OVER',
+            whiteTeam: intOutcome.updatedWhite,
+            blackTeam: intOutcome.updatedBlack,
+            currentTurn: updatedTurn,
+            history: [updatedTurn, ...current.history],
+            winner: intOutcome.winner,
+            winReason: intOutcome.winReason
+          });
+        } else if (updatedTurn.decryptGuess) {
+          const decOutcome = evaluateDecryptOnly(updatedTurn, intOutcome.updatedWhite, intOutcome.updatedBlack);
+          const evaluatedTurn: RoundTurn = { ...updatedTurn, decryptSuccess: decOutcome.decryptSuccess };
+          commitCipher({
+            ...current,
+            phase: decOutcome.winner ? 'GAME_OVER' : 'ROUND_REVEAL',
+            whiteTeam: decOutcome.updatedWhite,
+            blackTeam: decOutcome.updatedBlack,
             currentTurn: evaluatedTurn,
             history: [evaluatedTurn, ...current.history],
-            winner: outcome.winner,
-            winReason: outcome.winReason
-          };
-          setCipherState(next);
-          hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+            winner: decOutcome.winner,
+            winReason: decOutcome.winReason
+          });
         } else {
-          const next: CipherGameState = {
+          commitCipher({
             ...current,
             phase: 'DECRYPTING',
+            whiteTeam: intOutcome.updatedWhite,
+            blackTeam: intOutcome.updatedBlack,
             currentTurn: updatedTurn
-          };
-          setCipherState(next);
-          hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+          });
         }
         break;
       }
       case 'SUBMIT_DECRYPT_GUESS': {
-        if (!current.currentTurn) return;
-        if (current.phase !== 'INTERCEPTING' && current.phase !== 'DECRYPTING') return;
-        if (current.currentTurn.clues.some(c => !c || !c.trim())) return;
-        if (current.currentTurn.decryptGuess !== undefined) return;
-        if (current.currentTurn.decryptSuccess !== undefined) return;
+        if (current.phase === 'GAME_OVER' || current.phase === 'ROUND_REVEAL') return;
 
-        const updatedTurn = { ...current.currentTurn, decryptGuess: action.guess };
+        const targetTeam: TeamId = action.team || current.activeTeamTurn;
+        const baseTurn = current.parallelTurns ? current.parallelTurns[targetTeam] : current.currentTurn;
+        if (!baseTurn) return;
+        if (baseTurn.clues.some(c => !c || !c.trim())) return;
+        if (baseTurn.decryptGuess !== undefined || baseTurn.decryptSuccess !== undefined) return;
+
+        // Majority vote handling
+        const eligibleIds = getEligibleVoters(
+          hostStateRef.current.players,
+          targetTeam,
+          'decrypt',
+          baseTurn.encryptorId
+        ).map(p => p.id);
+        let resolvedGuess: [number, number, number] | undefined;
+        let updatedTurn: RoundTurn = { ...baseTurn };
+
+        if (action.voterId && eligibleIds.length > 1) {
+          const votes = { ...(baseTurn.decryptVotes || {}), [action.voterId]: action.guess };
+          const result = tallyVotes(votes, eligibleIds);
+          if (result.status === 'pending') {
+            updatedTurn = { ...baseTurn, decryptVotes: votes, decryptTie: false };
+          } else if (result.status === 'tie') {
+            updatedTurn = {
+              ...baseTurn,
+              decryptVotes: {},
+              decryptTie: true,
+              decryptTiedVotes: votes
+            };
+          } else {
+            updatedTurn = {
+              ...baseTurn,
+              decryptVotes: votes,
+              decryptTie: false,
+              decryptTiedVotes: undefined
+            };
+            resolvedGuess = result.winner;
+          }
+        } else {
+          resolvedGuess = action.guess;
+        }
+
+        if (!resolvedGuess) {
+          const next: CipherGameState = current.parallelTurns
+            ? {
+                ...current,
+                parallelTurns: { ...current.parallelTurns, [targetTeam]: updatedTurn },
+                currentTurn: current.currentTurn?.team === targetTeam ? updatedTurn : current.currentTurn
+              }
+            : { ...current, currentTurn: updatedTurn };
+          commitCipher(next);
+          break;
+        }
+
+        updatedTurn = { ...updatedTurn, decryptGuess: resolvedGuess };
+
+        if (current.parallelTurns) {
+          const decOutcome = evaluateDecryptOnly(updatedTurn, current.whiteTeam, current.blackTeam);
+          updatedTurn = { ...updatedTurn, decryptSuccess: decOutcome.decryptSuccess };
+          const nextParallel = { ...current.parallelTurns, [targetTeam]: updatedTurn };
+
+          if (decOutcome.winner) {
+            const finishedTurns = [nextParallel.white, nextParallel.black];
+            commitCipher({
+              ...current,
+              phase: 'GAME_OVER',
+              whiteTeam: decOutcome.updatedWhite,
+              blackTeam: decOutcome.updatedBlack,
+              parallelTurns: nextParallel,
+              currentTurn: updatedTurn,
+              lastRevealTurns: finishedTurns,
+              history: [...finishedTurns, ...current.history],
+              winner: decOutcome.winner,
+              winReason: decOutcome.winReason
+            });
+            break;
+          }
+
+          const bothDone =
+            nextParallel.white.interceptSuccess !== undefined &&
+            nextParallel.white.decryptSuccess !== undefined &&
+            nextParallel.black.interceptSuccess !== undefined &&
+            nextParallel.black.decryptSuccess !== undefined;
+
+          commitCipher({
+            ...current,
+            phase: bothDone ? 'ROUND_REVEAL' : current.phase,
+            whiteTeam: decOutcome.updatedWhite,
+            blackTeam: decOutcome.updatedBlack,
+            parallelTurns: nextParallel,
+            currentTurn: updatedTurn,
+            lastRevealTurns: bothDone ? [nextParallel.white, nextParallel.black] : current.lastRevealTurns,
+            history: bothDone ? [nextParallel.white, nextParallel.black, ...current.history] : current.history
+          });
+          break;
+        }
+
+        // Round 1 (no intercept)
         if (current.roundNumber === 1 || updatedTurn.interceptGuess) {
-          // Round 1 skips intercept, or both teams submitted -> evaluate!
           const outcome = evaluateTurnOutcome(updatedTurn, current.whiteTeam, current.blackTeam);
           const evaluatedTurn: RoundTurn = {
             ...updatedTurn,
             interceptSuccess: outcome.interceptSuccess,
             decryptSuccess: outcome.decryptSuccess
           };
-          const next: CipherGameState = {
+          commitCipher({
             ...current,
             phase: outcome.winner ? 'GAME_OVER' : 'ROUND_REVEAL',
             whiteTeam: outcome.updatedWhite,
             blackTeam: outcome.updatedBlack,
             currentTurn: evaluatedTurn,
+            lastRevealTurns: [evaluatedTurn],
             history: [evaluatedTurn, ...current.history],
             winner: outcome.winner,
             winReason: outcome.winReason
-          };
-          setCipherState(next);
-          hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+          });
         } else {
-          const next: CipherGameState = {
+          commitCipher({
             ...current,
             phase: 'INTERCEPTING',
             currentTurn: updatedTurn
-          };
-          setCipherState(next);
-          hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+          });
         }
         break;
       }
@@ -1318,51 +1543,60 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             }
           }
         };
-        setCipherState(next);
-        hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+        commitCipher(next);
         break;
       }
       case 'NEXT_CIPHER_ROUND': {
-        // Toggle turn between White and Black
-        const nextTeam = current.activeTeamTurn === 'white' ? 'black' : 'white';
-        const nextRoundNumber = nextTeam === 'white' ? current.roundNumber + 1 : current.roundNumber;
+        // Round 1 White -> Round 1 Black stays sequential (no intercept yet)
+        if (current.roundNumber === 1 && current.activeTeamTurn === 'white') {
+          const nextEncryptor = getNextEncryptorId(
+            hostStateRef.current.players,
+            'black',
+            current.blackTeam.lastEncryptorId
+          );
+          const updatedBlack = { ...current.blackTeam, lastEncryptorId: nextEncryptor };
+          const newTurn: RoundTurn = {
+            team: 'black',
+            encryptorId: nextEncryptor,
+            secretCode: generateRandomCipherCode(),
+            clues: ['', '', ''],
+            cluesSubmitted: false
+          };
+          commitCipher({
+            ...current,
+            phase: 'ENCRYPTING',
+            roundNumber: 1,
+            activeTeamTurn: 'black',
+            blackTeam: updatedBlack,
+            currentTurn: newTurn,
+            parallelTurns: undefined,
+            lastRevealTurns: undefined
+          });
+          break;
+        }
 
-        const nextTeamState = nextTeam === 'white' ? current.whiteTeam : current.blackTeam;
-        const nextEncryptor = getNextEncryptorId(
+        // Round 2+: Simultaneous parallel turns for BOTH teams!
+        const { updatedWhite, updatedBlack, parallelTurns } = initParallelRoundTurns(
           hostStateRef.current.players,
-          nextTeam,
-          nextTeamState.lastEncryptorId
+          current.whiteTeam,
+          current.blackTeam
         );
-
-        const updatedNextTeamState = {
-          ...nextTeamState,
-          lastEncryptorId: nextEncryptor
-        };
-
-        const newTurn: RoundTurn = {
-          team: nextTeam,
-          encryptorId: nextEncryptor,
-          secretCode: generateRandomCipherCode(),
-          clues: ['', '', '']
-        };
-
-        const next: CipherGameState = {
+        commitCipher({
           ...current,
           phase: 'ENCRYPTING',
-          roundNumber: nextRoundNumber,
-          activeTeamTurn: nextTeam,
-          whiteTeam: nextTeam === 'white' ? updatedNextTeamState : current.whiteTeam,
-          blackTeam: nextTeam === 'black' ? updatedNextTeamState : current.blackTeam,
-          currentTurn: newTurn
-        };
-        setCipherState(next);
-        hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+          roundNumber: current.roundNumber + 1,
+          activeTeamTurn: 'white',
+          whiteTeam: updatedWhite,
+          blackTeam: updatedBlack,
+          parallelTurns,
+          currentTurn: parallelTurns.white,
+          lastRevealTurns: undefined
+        });
         break;
       }
       case 'RESET_CIPHER': {
         const next = initCipherGameState(hostStateRef.current.players);
-        setCipherState(next);
-        hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+        commitCipher(next);
         break;
       }
     }
@@ -1716,14 +1950,19 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const dispatchCipherAction = (action: CipherAction) => {
+    const localId = peerService.getLocalPlayerId();
+    const enriched: CipherAction =
+      (action.type === 'SUBMIT_INTERCEPT_GUESS' || action.type === 'SUBMIT_DECRYPT_GUESS') && !action.voterId
+        ? { ...action, voterId: localId }
+        : action;
     if (isHost) {
-      processCipherActionOnHost(action);
+      processCipherActionOnHost(enriched);
     } else {
       peerService.sendToHost({
         type: 'CIPHER_ACTION',
-        senderId: peerService.getLocalPlayerId(),
+        senderId: localId,
         timestamp: Date.now(),
-        payload: action
+        payload: enriched
       });
     }
   };

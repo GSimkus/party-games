@@ -27,8 +27,15 @@ export interface RoundTurn {
   encryptorId: string;
   secretCode: [number, number, number]; // e.g. [2, 4, 1]
   clues: [string, string, string];
+  cluesSubmitted?: boolean;
   interceptGuess?: [number, number, number];
   decryptGuess?: [number, number, number];
+  interceptVotes?: Record<string, [number, number, number]>;
+  decryptVotes?: Record<string, [number, number, number]>;
+  interceptTie?: boolean;
+  decryptTie?: boolean;
+  interceptTiedVotes?: Record<string, [number, number, number]>;
+  decryptTiedVotes?: Record<string, [number, number, number]>;
   interceptSuccess?: boolean;
   decryptSuccess?: boolean;
 }
@@ -49,6 +56,11 @@ export interface CipherGameState {
   whiteTeam: TeamCipherState;
   blackTeam: TeamCipherState;
   currentTurn: RoundTurn | null;
+  parallelTurns?: {
+    white: RoundTurn;
+    black: RoundTurn;
+  };
+  lastRevealTurns?: RoundTurn[];
   history: RoundTurn[];
   winner: TeamId | 'tie' | null;
   winReason?: string;
@@ -56,9 +68,9 @@ export interface CipherGameState {
 
 export type CipherAction =
   | { type: 'START_CIPHER' }
-  | { type: 'SUBMIT_CLUES'; clues: [string, string, string] }
-  | { type: 'SUBMIT_INTERCEPT_GUESS'; guess: [number, number, number] }
-  | { type: 'SUBMIT_DECRYPT_GUESS'; guess: [number, number, number] }
+  | { type: 'SUBMIT_CLUES'; clues: [string, string, string]; team?: TeamId }
+  | { type: 'SUBMIT_INTERCEPT_GUESS'; guess: [number, number, number]; team?: TeamId; voterId?: string }
+  | { type: 'SUBMIT_DECRYPT_GUESS'; guess: [number, number, number]; team?: TeamId; voterId?: string }
   | { type: 'UPDATE_OPPONENT_NOTE'; team: TeamId; slot: number; note: string }
   | { type: 'NEXT_CIPHER_ROUND' }
   | { type: 'RESET_CIPHER' };

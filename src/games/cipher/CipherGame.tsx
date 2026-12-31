@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
+  AlertTriangle,
   ArrowRight,
   Clock,
   Dices,
@@ -17,8 +18,9 @@ import {
 } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { CipherBoard } from './CipherBoard';
+import { getEligibleVoters, getUnusedSlot } from './cipherLogic';
 import { audio } from '../../utils/audioService';
-import { TeamId } from '../../types/cipher';
+import { RoundTurn, TeamId } from '../../types/cipher';
 import { botService } from '../../services/botService';
 import type { CipherTheme } from '../../App';
 
@@ -50,6 +52,8 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     whiteTeam,
     blackTeam,
     currentTurn,
+    parallelTurns,
+    lastRevealTurns,
     history,
     winner,
     winReason
@@ -60,6 +64,8 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     whiteTeam: { keywords: { 1: '', 2: '', 3: '', 4: '' }, interceptionTokens: 0, miscommunicationTokens: 0, clueHistory: {}, opponentNotes: {} },
     blackTeam: { keywords: { 1: '', 2: '', 3: '', 4: '' }, interceptionTokens: 0, miscommunicationTokens: 0, clueHistory: {}, opponentNotes: {} },
     currentTurn: null,
+    parallelTurns: undefined,
+    lastRevealTurns: undefined,
     history: [],
     winner: null,
     winReason: undefined
@@ -92,74 +98,198 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     );
   }
 
+  const myId = localPlayer?.id || '';
   const myTeam: TeamId = localPlayer?.team || 'white';
+  const oppTeam: TeamId = myTeam === 'white' ? 'black' : 'white';
   const myTeamState = myTeam === 'white' ? whiteTeam : blackTeam;
-  const isMyTeamTurn = activeTeamTurn === myTeam;
-  const isEncryptor = localPlayer?.id === currentTurn?.encryptorId;
-  const activeEncryptorPlayer = players.find(p => p.id === currentTurn?.encryptorId);
 
-  const handleCluesSubmit = (e: React.FormEvent) => {
+  // Determine the active turns for Round 1 (sequential) vs Round 2+ (parallel)
+  const myTurn: RoundTurn | null = parallelTurns ? parallelTurns[myTeam] : currentTurn;
+  const oppTurn: RoundTurn | null = parallelTurns ? parallelTurns[oppTeam] : null;
+  const activeEncryptorPlayer = players.find(p => p.id === (myTurn?.encryptorId || currentTurn?.encryptorId));
+
+  // Decide which action panel to show for this player
+  const amParallelEncryptor =
+    !!parallelTurns &&
+    myTurn?.encryptorId === myId &&
+    !myTurn.cluesSubmitted;
+
+  const amSequentialEncryptor =
+    !parallelTurns &&
+    phase === 'ENCRYPTING' &&
+    currentTurn?.encryptorId === myId;
+
+  const shouldShowEncryptForm =
+    phase !== 'GAME_OVER' &&
+    phase !== 'ROUND_REVEAL' &&
+    (amParallelEncryptor || amSequentialEncryptor);
+
+  // In Round 2+ parallel mode: immediately allow intercepting opponent clues as soon as they submit!
+  const canInterceptParallel =
+    !!parallelTurns &&
+    phase !== 'GAME_OVER' &&
+    phase !== 'ROUND_REVEAL' &&
+    !!oppTurn &&
+    !!oppTurn.cluesSubmitted &&
+    oppTurn.interceptSuccess === undefined &&
+    oppTurn.interceptGuess === undefined;
+
+  // After intercepting (and game isn't over), allow decoding own team's clues!
+  const canDecryptParallel =
+    !!parallelTurns &&
+    phase !== 'GAME_OVER' &&
+    phase !== 'ROUND_REVEAL' &&
+    !!myTurn &&
+    !!myTurn.cluesSubmitted &&
+    myTurn.decryptSuccess === undefined &&
+    myTurn.decryptGuess === undefined &&
+    myTurn.encryptorId !== myId &&
+    (oppTurn?.interceptSuccess !== undefined);
+
+  const canDecryptSequential =
+    !parallelTurns &&
+    (phase === 'DECRYPTING' || phase === 'INTERCEPTING') &&
+    activeTeamTurn === myTeam &&
+    currentTurn?.encryptorId !== myId &&
+    currentTurn?.decryptGuess === undefined;
+
+  const canInterceptSequential =
+    !parallelTurns &&
+    roundNumber > 1 &&
+    (phase === 'DECRYPTING' || phase === 'INTERCEPTING') &&
+    activeTeamTurn !== myTeam &&
+    currentTurn?.interceptGuess === undefined;
+
+  const activeGuessTurn: RoundTurn | null = canInterceptParallel
+    ? oppTurn
+    : canDecryptParallel
+    ? myTurn
+    : canInterceptSequential || canDecryptSequential
+    ? currentTurn
+    : null;
+
+  const activeGuessIsIntercept = canInterceptParallel || canInterceptSequential;
+  const activeGuessTeam: TeamId = activeGuessTurn?.team || activeTeamTurn;
+  const activeGuessVoterTeam: TeamId = activeGuessIsIntercept
+    ? activeGuessTeam === 'white'
+      ? 'black'
+      : 'white'
+    : activeGuessTeam;
+
+  const eligibleVoters = activeGuessTurn
+    ? getEligibleVoters(
+        players,
+        activeGuessVoterTeam,
+        activeGuessIsIntercept ? 'intercept' : 'decrypt',
+        activeGuessTurn.encryptorId
+      )
+    : [];
+
+  const currentVotes = activeGuessTurn
+    ? activeGuessIsIntercept
+      ? activeGuessTurn.interceptVotes || {}
+      : activeGuessTurn.decryptVotes || {}
+    : {};
+  const isTied = activeGuessTurn
+    ? activeGuessIsIntercept
+      ? !!activeGuessTurn.interceptTie
+      : !!activeGuessTurn.decryptTie
+    : false;
+  const tiedVotes = activeGuessTurn
+    ? activeGuessIsIntercept
+      ? activeGuessTurn.interceptTiedVotes
+      : activeGuessTurn.decryptTiedVotes
+    : undefined;
+  const myVoteLocked = !!(myId && currentVotes[myId] !== undefined);
+
+  const encryptTurn: RoundTurn | null = parallelTurns ? myTurn : currentTurn;
+  const unusedSlot = encryptTurn ? getUnusedSlot(encryptTurn.secretCode) : 4;
+  const unusedWord = myTeamState.keywords[unusedSlot] || `Word #${unusedSlot}`;
+
+  const handleCluesSubmit = (e: React.FormEvent, targetTeam: TeamId) => {
     e.preventDefault();
     if (clueInputs.some(c => !c.trim())) return;
     audio.playClueTransmit();
     dispatchCipherAction({
       type: 'SUBMIT_CLUES',
+      team: targetTeam,
       clues: [clueInputs[0].trim(), clueInputs[1].trim(), clueInputs[2].trim()]
     });
+    setClueInputs(['', '', '']);
   };
 
-  const handleGuessSubmit = (isIntercept: boolean) => {
+  const handleGuessSubmit = (isIntercept: boolean, targetTeam: TeamId) => {
     audio.playLockIn();
     if (isIntercept) {
       dispatchCipherAction({
         type: 'SUBMIT_INTERCEPT_GUESS',
+        team: targetTeam,
         guess: guessDigits
       });
     } else {
       dispatchCipherAction({
         type: 'SUBMIT_DECRYPT_GUESS',
+        team: targetTeam,
         guess: guessDigits
       });
     }
   };
 
-  const handleChaosClues = async () => {
-    if (!currentTurn) return;
+  const handleChaosClues = async (targetTeam: TeamId) => {
+    const turn = parallelTurns ? parallelTurns[targetTeam] : currentTurn;
+    if (!turn) return;
+    const teamState = targetTeam === 'white' ? whiteTeam : blackTeam;
     const result = await botService.generateCipherClues(
       'chaos',
-      currentTurn.secretCode,
-      myTeamState.keywords
+      turn.secretCode,
+      teamState.keywords
     );
     audio.playClueTransmit();
     dispatchCipherAction({
       type: 'SUBMIT_CLUES',
+      team: targetTeam,
       clues: result.clues
     });
   };
 
-  const handleChaosGuess = async (isIntercept: boolean) => {
-    if (!currentTurn) return;
+  const handleChaosGuess = async (isIntercept: boolean, targetTeam: TeamId) => {
+    const turn = parallelTurns ? parallelTurns[targetTeam] : currentTurn;
+    if (!turn) return;
+    const teamState = targetTeam === 'white' ? whiteTeam : blackTeam;
     const result = isIntercept
-      ? await botService.generateCipherInterceptGuess('chaos', currentTurn.clues, {})
-      : await botService.generateCipherDecryptGuess('chaos', currentTurn.clues, myTeamState.keywords);
+      ? await botService.generateCipherInterceptGuess('chaos', turn.clues, {})
+      : await botService.generateCipherDecryptGuess('chaos', turn.clues, teamState.keywords);
     setGuessDigits(result.guess);
     audio.playLockIn();
     if (isIntercept) {
-      dispatchCipherAction({ type: 'SUBMIT_INTERCEPT_GUESS', guess: result.guess });
+      dispatchCipherAction({ type: 'SUBMIT_INTERCEPT_GUESS', team: targetTeam, guess: result.guess });
     } else {
-      dispatchCipherAction({ type: 'SUBMIT_DECRYPT_GUESS', guess: result.guess });
+      dispatchCipherAction({ type: 'SUBMIT_DECRYPT_GUESS', team: targetTeam, guess: result.guess });
     }
   };
 
-  const handleChaosFillMissingGuesses = async () => {
-    if (!currentTurn) return;
-    if (roundNumber > 1 && !currentTurn.interceptGuess) {
-      const r = await botService.generateCipherInterceptGuess('chaos', currentTurn.clues, {});
-      dispatchCipherAction({ type: 'SUBMIT_INTERCEPT_GUESS', guess: r.guess });
-    }
-    if (!currentTurn.decryptGuess) {
-      const r = await botService.generateCipherDecryptGuess('chaos', currentTurn.clues, myTeamState.keywords);
-      dispatchCipherAction({ type: 'SUBMIT_DECRYPT_GUESS', guess: r.guess });
+  const handleChaosFillWaiting = async () => {
+    const turnsToCheck: RoundTurn[] = parallelTurns
+      ? [parallelTurns.white, parallelTurns.black]
+      : currentTurn
+      ? [currentTurn]
+      : [];
+
+    for (const t of turnsToCheck) {
+      const tState = t.team === 'white' ? whiteTeam : blackTeam;
+      if (!t.cluesSubmitted && t.clues.some(c => !c || !c.trim())) {
+        const r = await botService.generateCipherClues('chaos', t.secretCode, tState.keywords);
+        dispatchCipherAction({ type: 'SUBMIT_CLUES', team: t.team, clues: r.clues });
+        continue;
+      }
+      if (roundNumber > 1 && t.interceptSuccess === undefined && t.interceptGuess === undefined) {
+        const r = await botService.generateCipherInterceptGuess('chaos', t.clues, {});
+        dispatchCipherAction({ type: 'SUBMIT_INTERCEPT_GUESS', team: t.team, guess: r.guess });
+      }
+      if (t.decryptSuccess === undefined && t.decryptGuess === undefined) {
+        const r = await botService.generateCipherDecryptGuess('chaos', t.clues, tState.keywords);
+        dispatchCipherAction({ type: 'SUBMIT_DECRYPT_GUESS', team: t.team, guess: r.guess });
+      }
     }
   };
 
@@ -172,11 +302,12 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     });
   };
 
-  const myGuessAlreadyLocked = currentTurn
-    ? isMyTeamTurn
-      ? currentTurn.decryptGuess !== undefined
-      : currentTurn.interceptGuess !== undefined
-    : false;
+  const revealTurns: RoundTurn[] =
+    lastRevealTurns && lastRevealTurns.length > 0
+      ? lastRevealTurns
+      : currentTurn
+      ? [currentTurn]
+      : [];
 
   return (
     <div className="flex flex-col items-center w-full max-w-6xl mx-auto px-4 py-5 md:py-7 gap-6">
@@ -190,8 +321,14 @@ export const CipherGame: React.FC<CipherGameProps> = ({
             ROUND {String(roundNumber).padStart(2, '0')}
           </span>
           <span className="font-mono text-xs uppercase tracking-wider opacity-75">
-            <strong>{activeTeamTurn}</strong> team transmitting &bull; Encryptor:{' '}
-            <strong>{activeEncryptorPlayer?.name || 'Assigned'}</strong>
+            {parallelTurns ? (
+              <strong>Simultaneous Round</strong>
+            ) : (
+              <>
+                <strong>{activeTeamTurn}</strong> team transmitting &bull; Encryptor:{' '}
+                <strong>{activeEncryptorPlayer?.name || 'Assigned'}</strong>
+              </>
+            )}
           </span>
         </div>
 
@@ -222,7 +359,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
         </div>
       </div>
 
-      {/* Mobile Folder-Tab Switcher (keeps desktop side-by-side untouched) */}
+      {/* Mobile Folder-Tab Switcher */}
       <nav
         className="w-full grid gap-1.5 lg:hidden"
         style={{
@@ -311,120 +448,114 @@ export const CipherGame: React.FC<CipherGameProps> = ({
       {phase !== 'GAME_OVER' && (
         <div className={`w-full max-w-3xl flex-col ${mobileTab === 'turn' ? 'flex' : 'hidden lg:flex'}`}>
           <div className="c-tab self-start px-3.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider -mb-[2px] relative z-10">
-            {phase === 'ENCRYPTING' && 'TRANSMIT CLUES // SECRET CODE ASSIGNMENT'}
-            {(phase === 'INTERCEPTING' || phase === 'DECRYPTING') && 'INCOMING TRANSMISSION // CODE ENTRY'}
-            {phase === 'ROUND_REVEAL' && 'DECLASSIFIED // ROUND OUTCOME'}
+            {shouldShowEncryptForm && 'TRANSMIT CLUES // SECRET CODE ASSIGNMENT'}
+            {!shouldShowEncryptForm && phase === 'ROUND_REVEAL' && 'DECLASSIFIED // ROUND OUTCOME'}
+            {!shouldShowEncryptForm && phase !== 'ROUND_REVEAL' && activeGuessTurn && (
+              activeGuessIsIntercept
+                ? `INTERCEPT // ${oppTeam.toUpperCase()} TRANSMISSION`
+                : `DECRYPT // ${myTeam.toUpperCase()} TRANSMISSION`
+            )}
+            {!shouldShowEncryptForm && phase !== 'ROUND_REVEAL' && !activeGuessTurn && 'STANDBY // AWAITING TRANSMISSIONS'}
           </div>
 
-          <div className="c-card rounded-tl-none p-5 md:p-6">
-            {/* Phase 1: Encrypting */}
-            {phase === 'ENCRYPTING' && (
-              <div>
-                {isEncryptor ? (
-                  <form onSubmit={handleCluesSubmit} className="flex flex-col gap-5">
-                    <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-dashed border-current/25">
-                      <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider">
-                        <Lock className="w-4 h-4 text-[#c83e2b]" />
-                        <span>Your Secret Code:</span>
-                        <strong className="text-base tracking-widest px-2 py-0.5 rounded bg-[#1f2022] text-[#faf6ec]">
-                          {currentTurn?.secretCode.join(' - ')}
-                        </strong>
-                      </div>
-                      <span className="font-mono text-[10px] uppercase opacity-65">
-                        1–2 word clue per target keyword, in exact order
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {currentTurn?.secretCode.map((digit, idx) => {
-                        const targetWord =
-                          myTeamState.keywords[digit as 1 | 2 | 3 | 4] || `Word #${digit}`;
-                        return (
-                          <div key={idx} className="c-slot p-3 flex flex-col gap-2">
-                            <div className="flex items-baseline justify-between gap-2">
-                              <span className="font-mono text-2xl font-bold leading-none">
-                                [{digit}]
-                              </span>
-                              <span className="font-display text-xl font-extrabold uppercase tracking-wide text-[#c83e2b] truncate">
-                                {targetWord}
-                              </span>
-                            </div>
-                            <label className="font-mono text-[10px] uppercase tracking-wider opacity-65">
-                              Clue {idx + 1}
-                            </label>
-                            <input
-                              type="text"
-                              placeholder={`Clue for "${targetWord}"`}
-                              value={clueInputs[idx]}
-                              onChange={(e) => {
-                                const copy: [string, string, string] = [...clueInputs];
-                                copy[idx] = e.target.value;
-                                setClueInputs(copy);
-                              }}
-                              className="input-print w-full px-3 py-2 font-mono text-sm font-semibold"
-                              required
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center gap-2.5 flex-wrap md:self-end">
-                      <button
-                        type="button"
-                        onClick={handleChaosClues}
-                        className="btn-stamp px-4 py-3 bg-[#fceae7] text-[#8d2416] text-sm inline-flex items-center justify-center gap-1.5"
-                        title="Transmit 3 random chaos clues"
-                      >
-                        <Dices className="w-4 h-4" />
-                        <span>Answer for me</span>
-                      </button>
-                      <button
-                        type="submit"
-                        className="btn-stamp flex-1 md:flex-none px-8 py-3 bg-[#c83e2b] text-[#faf6ec] text-xl inline-flex items-center justify-center gap-2"
-                      >
-                        <Radio className="w-5 h-5" />
-                        <span>Transmit 3 Clues</span>
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="text-center py-8 flex flex-col items-center">
-                    <div className="w-12 h-12 rounded-full border-2 border-current flex items-center justify-center mb-3 animate-pulse">
-                      <Clock className="w-6 h-6" />
-                    </div>
-                    <h3 className="font-display text-3xl font-extrabold uppercase tracking-wide mb-1">
-                      {activeEncryptorPlayer?.name || 'Encryptor'} is composing clues
-                    </h3>
-                    <p className="font-mono text-xs opacity-70 max-w-md">
-                      Review past clue slips above and prepare to decode or intercept the signal.
-                    </p>
-                    {canControlLobby && (
-                      <button
-                        type="button"
-                        onClick={handleChaosClues}
-                        className="btn-stamp mt-4 px-4 py-2 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
-                        title="Transmit random chaos clues for an idle or dropped encryptor"
-                      >
-                        <Dices className="w-3.5 h-3.5" />
-                        <span>Chaos clues for {activeEncryptorPlayer?.name || 'encryptor'}</span>
-                      </button>
-                    )}
+          <div className="c-card rounded-tl-none p-5 md:p-6 flex flex-col gap-5">
+            {/* 1. Encryptor Clue Entry Form (shows 3 target words + 4th NON-target word!) */}
+            {shouldShowEncryptForm && encryptTurn && (
+              <form
+                onSubmit={(e) => handleCluesSubmit(e, encryptTurn.team)}
+                className="flex flex-col gap-4"
+              >
+                <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-dashed border-current/25">
+                  <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider">
+                    <Lock className="w-4 h-4 text-[#c83e2b]" />
+                    <span>Your Secret Code:</span>
+                    <strong className="text-base tracking-widest px-2 py-0.5 rounded bg-[#1f2022] text-[#faf6ec]">
+                      {encryptTurn.secretCode.join(' - ')}
+                    </strong>
                   </div>
-                )}
-              </div>
+                  <span className="font-mono text-[10px] uppercase opacity-65">
+                    1–2 word clue per target keyword, in exact order
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {encryptTurn.secretCode.map((digit, idx) => {
+                    const targetWord =
+                      myTeamState.keywords[digit as 1 | 2 | 3 | 4] || `Word #${digit}`;
+                    return (
+                      <div key={idx} className="c-slot p-3 flex flex-col gap-2">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-mono text-2xl font-bold leading-none">
+                            [{digit}]
+                          </span>
+                          <span className="font-display text-xl font-extrabold uppercase tracking-wide text-[#c83e2b] truncate">
+                            {targetWord}
+                          </span>
+                        </div>
+                        <label className="font-mono text-[10px] uppercase tracking-wider opacity-65">
+                          Clue {idx + 1}
+                        </label>
+                        <input
+                          type="text"
+                          placeholder={`Clue for "${targetWord}"`}
+                          value={clueInputs[idx]}
+                          onChange={(e) => {
+                            const copy: [string, string, string] = [...clueInputs];
+                            copy[idx] = e.target.value;
+                            setClueInputs(copy);
+                          }}
+                          className="input-print w-full px-3 py-2 font-mono text-sm font-semibold"
+                          required
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* 4th NON-Target Keyword Callout */}
+                <div className="c-slot px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap border-dashed opacity-90">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-widest opacity-70">
+                    Non-Target Word (Do Not Clue):
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold opacity-65">[{unusedSlot}]</span>
+                    <span className="font-display text-lg font-extrabold uppercase tracking-wide opacity-80">
+                      {unusedWord}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 flex-wrap md:self-end">
+                  <button
+                    type="button"
+                    onClick={() => handleChaosClues(encryptTurn.team)}
+                    className="btn-stamp px-4 py-3 bg-[#fceae7] text-[#8d2416] text-sm inline-flex items-center justify-center gap-1.5"
+                    title="Transmit 3 random chaos clues"
+                  >
+                    <Dices className="w-4 h-4" />
+                    <span>Answer for me</span>
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-stamp flex-1 md:flex-none px-8 py-3 bg-[#c83e2b] text-[#faf6ec] text-xl inline-flex items-center justify-center gap-2"
+                  >
+                    <Radio className="w-5 h-5" />
+                    <span>Transmit 3 Clues</span>
+                  </button>
+                </div>
+              </form>
             )}
 
-            {/* Phase 2: Guessing / Intercepting / Decrypting */}
-            {(phase === 'INTERCEPTING' || phase === 'DECRYPTING') && currentTurn && (
+            {/* 2. Intercept or Decrypt Entry Panel */}
+            {!shouldShowEncryptForm && phase !== 'ROUND_REVEAL' && activeGuessTurn && (
               <div className="flex flex-col items-center gap-5">
                 {/* Transmitted Clue Slips */}
                 <div className="w-full text-center">
                   <span className="font-mono text-[10px] uppercase tracking-widest opacity-70 block mb-2.5">
-                    Transmitted Clues for <strong>{activeTeamTurn}</strong> Team
+                    Transmitted Clues for <strong>{activeGuessTurn.team}</strong> Team
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto">
-                    {currentTurn.clues.map((c, i) => (
+                    {activeGuessTurn.clues.map((c, i) => (
                       <div key={i} className="c-clue-slip px-3 py-2.5 text-center">
                         <span className="font-mono text-[9px] uppercase tracking-widest opacity-55 block">
                           Signal 0{i + 1}
@@ -437,28 +568,55 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                   </div>
                 </div>
 
-                {/* Guess Entry (Round 1 skips interception — only active team decrypts) */}
-                {!isEncryptor && !myGuessAlreadyLocked && (isMyTeamTurn || roundNumber > 1) && (
-                  <div className="w-full max-w-md flex flex-col items-center gap-4 pt-3 border-t border-dashed border-current/25">
+                {/* Tie / Disagreement Warning Banner */}
+                {isTied && (
+                  <div className="w-full max-w-lg c-slot border-[#c83e2b] bg-[#fceae7] text-[#8d2416] p-3.5 text-center font-mono text-xs flex flex-col gap-1.5">
+                    <div className="flex items-center justify-center gap-1.5 font-bold uppercase">
+                      <AlertTriangle className="w-4 h-4" />
+                      <span>Team Disagreement — Votes Tied!</span>
+                    </div>
+                    <p className="opacity-85">
+                      Discuss and re-submit your guess to break the tie.
+                    </p>
+                    {tiedVotes && (
+                      <div className="flex flex-wrap justify-center gap-1.5 mt-1">
+                        {Object.entries(tiedVotes).map(([pid, code]) => {
+                          const p = players.find(pl => pl.id === pid);
+                          return (
+                            <span
+                              key={pid}
+                              className="px-2 py-0.5 rounded bg-white/80 border border-[#c83e2b]/40 font-bold text-[10px]"
+                            >
+                              {p?.name || 'Player'}: [{code.join('-')}]
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!myVoteLocked ? (
+                  <div className="w-full max-w-xl flex flex-col items-center gap-4 pt-3 border-t border-dashed border-current/25">
                     <h4 className="font-display text-2xl font-extrabold uppercase tracking-wide flex items-center gap-2">
-                      {isMyTeamTurn ? (
+                      {activeGuessIsIntercept ? (
+                        <>
+                          <Zap className="w-5 h-5 text-[#c83e2b]" />
+                          <span>Intercept {activeGuessTurn.team.toUpperCase()} Code</span>
+                        </>
+                      ) : (
                         <>
                           <Unlock className="w-5 h-5 text-[#2b5b6c]" />
                           <span>Decrypt Your Team&rsquo;s Code</span>
                         </>
-                      ) : (
-                        <>
-                          <Zap className="w-5 h-5 text-[#c83e2b]" />
-                          <span>Intercept Opponent Code</span>
-                        </>
                       )}
                     </h4>
 
-                    <div className="flex items-center gap-3">
+                    <div className={`w-full grid gap-3 ${activeGuessIsIntercept ? 'grid-cols-3 max-w-xs' : 'grid-cols-1 sm:grid-cols-3'}`}>
                       {[0, 1, 2].map((idx) => (
                         <div key={idx} className="flex flex-col items-center gap-1">
                           <span className="font-mono text-[9px] uppercase opacity-60">
-                            Clue 0{idx + 1}
+                            Clue 0{idx + 1}: &ldquo;{activeGuessTurn.clues[idx]}&rdquo;
                           </span>
                           <select
                             value={guessDigits[idx]}
@@ -467,11 +625,17 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                               copy[idx] = parseInt(e.target.value, 10);
                               setGuessDigits(copy);
                             }}
-                            className="input-print w-16 h-12 text-center font-mono font-bold text-xl cursor-pointer"
+                            className={`input-print h-12 font-mono font-bold cursor-pointer ${
+                              activeGuessIsIntercept
+                                ? 'w-16 text-center text-xl'
+                                : 'w-full px-2.5 text-sm'
+                            }`}
                           >
-                            {[1, 2, 3, 4].map((num) => (
+                            {([1, 2, 3, 4] as const).map((num) => (
                               <option key={num} value={num}>
-                                {num}
+                                {activeGuessIsIntercept
+                                  ? num
+                                  : `${num} — ${myTeamState.keywords[num] || `Word #${num}`}`}
                               </option>
                             ))}
                           </select>
@@ -479,24 +643,30 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                       ))}
                     </div>
 
-                    <div className="w-full flex flex-col gap-2">
+                    {eligibleVoters.length > 1 && (
+                      <span className="font-mono text-[10px] uppercase tracking-wider opacity-65">
+                        Majority vote: {Object.keys(currentVotes).length} / {eligibleVoters.length} votes logged
+                      </span>
+                    )}
+
+                    <div className="w-full max-w-md flex flex-col gap-2">
                       <button
                         type="button"
-                        onClick={() => handleGuessSubmit(!isMyTeamTurn)}
+                        onClick={() => handleGuessSubmit(activeGuessIsIntercept, activeGuessTurn.team)}
                         className={`btn-stamp w-full py-3 text-lg inline-flex items-center justify-center gap-2 ${
-                          isMyTeamTurn
-                            ? 'bg-[#2b5b6c] text-[#faf6ec]'
-                            : 'bg-[#d9a441] text-[#1f2022]'
+                          activeGuessIsIntercept
+                            ? 'bg-[#d9a441] text-[#1f2022]'
+                            : 'bg-[#2b5b6c] text-[#faf6ec]'
                         }`}
                       >
-                        {isMyTeamTurn ? <Unlock className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
+                        {activeGuessIsIntercept ? <Zap className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
                         <span>
-                          Lock In {isMyTeamTurn ? 'Decrypt' : 'Intercept'} [{guessDigits.join(' - ')}]
+                          Lock In {activeGuessIsIntercept ? 'Intercept' : 'Decrypt'} [{guessDigits.join(' - ')}]
                         </span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleChaosGuess(!isMyTeamTurn)}
+                        onClick={() => handleChaosGuess(activeGuessIsIntercept, activeGuessTurn.team)}
                         className="btn-stamp w-full py-2 bg-[#fceae7] text-[#8d2416] text-sm inline-flex items-center justify-center gap-1.5"
                         title="Submit a random 3-digit guess for me"
                       >
@@ -505,31 +675,16 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                       </button>
                     </div>
                   </div>
-                )}
-
-                {!isEncryptor && !isMyTeamTurn && roundNumber === 1 && (
-                  <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2">
-                    <span><strong>Round 1:</strong> No interceptions yet — wait for {activeTeamTurn.toUpperCase()} team to decrypt and log their first clues!</span>
-                    {canControlLobby && !currentTurn.decryptGuess && (
-                      <button
-                        type="button"
-                        onClick={handleChaosFillMissingGuesses}
-                        className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-[11px] inline-flex items-center gap-1.5"
-                      >
-                        <Dices className="w-3.5 h-3.5" />
-                        <span>Chaos-fill decrypt</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {!isEncryptor && myGuessAlreadyLocked && (
+                ) : (
                   <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2.5">
-                    <span><strong>Guess logged.</strong> Waiting for the other team to submit...</span>
+                    <span>
+                      <strong>Your vote is logged</strong> ({Object.keys(currentVotes).length} /{' '}
+                      {Math.max(1, eligibleVoters.length)}). Waiting for teammates...
+                    </span>
                     {canControlLobby && (
                       <button
                         type="button"
-                        onClick={handleChaosFillMissingGuesses}
+                        onClick={handleChaosFillWaiting}
                         className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-[11px] inline-flex items-center gap-1.5"
                       >
                         <Dices className="w-3.5 h-3.5" />
@@ -539,74 +694,104 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                   </div>
                 )}
 
-                {isEncryptor && (
-                  <div className="font-mono text-xs opacity-70 text-center py-2 flex flex-col items-center gap-2.5">
-                    <span>
-                      {roundNumber === 1
-                        ? 'Your teammates are decrypting your Round 1 signal (no intercepts yet)...'
-                        : 'Teammates and opponents are decoding your signal. Stand by...'}
-                    </span>
-                    {canControlLobby && ((roundNumber > 1 && !currentTurn.interceptGuess) || !currentTurn.decryptGuess) && (
-                      <button
-                        type="button"
-                        onClick={handleChaosFillMissingGuesses}
-                        className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-[11px] inline-flex items-center gap-1.5"
-                      >
-                        <Dices className="w-3.5 h-3.5" />
-                        <span>Chaos-fill waiting</span>
-                      </button>
-                    )}
-                  </div>
+                {/* Parallel note if our own encryptor is still composing clues while we intercept */}
+                {canInterceptParallel && myTurn && !myTurn.cluesSubmitted && (
+                  <span className="font-mono text-[10px] uppercase opacity-60">
+                    Your team&rsquo;s encryptor is composing clues in parallel.
+                  </span>
                 )}
               </div>
             )}
 
-            {/* Phase 3: Round Reveal */}
-            {phase === 'ROUND_REVEAL' && currentTurn && (
-              <div className="flex flex-col items-center gap-4 animate-fade-in">
-                <div className="text-center">
-                  <span className="font-mono text-[10px] uppercase tracking-widest opacity-65 block mb-1">
-                    True Secret Code
-                  </span>
-                  <div className="font-mono text-4xl font-bold tracking-[0.2em] px-4 py-1.5 rounded bg-[#1f2022] text-[#faf6ec] inline-block">
-                    {currentTurn.secretCode.join('-')}
-                  </div>
+            {/* 3. Waiting / Standby State */}
+            {!shouldShowEncryptForm && phase !== 'ROUND_REVEAL' && !activeGuessTurn && (
+              <div className="text-center py-8 flex flex-col items-center">
+                <div className="w-12 h-12 rounded-full border-2 border-current flex items-center justify-center mb-3 animate-pulse">
+                  <Clock className="w-6 h-6" />
                 </div>
+                <h3 className="font-display text-3xl font-extrabold uppercase tracking-wide mb-1">
+                  {parallelTurns && oppTurn && !oppTurn.cluesSubmitted
+                    ? `Waiting for ${oppTeam.toUpperCase()} clues`
+                    : parallelTurns && myTurn && !myTurn.cluesSubmitted
+                    ? `${activeEncryptorPlayer?.name || 'Your encryptor'} is composing clues`
+                    : !parallelTurns && phase === 'ENCRYPTING'
+                    ? `${activeEncryptorPlayer?.name || 'Encryptor'} is composing clues`
+                    : 'Waiting for other players...'}
+                </h3>
+                <p className="font-mono text-xs opacity-70 max-w-md">
+                  {roundNumber === 1 && !parallelTurns && phase === 'DECRYPTING' && activeTeamTurn !== myTeam
+                    ? `Round 1: No interceptions yet — waiting for ${activeTeamTurn.toUpperCase()} team to decrypt.`
+                    : 'Review past clue slips above and prepare your next deduction.'}
+                </p>
+                {canControlLobby && (
+                  <button
+                    type="button"
+                    onClick={handleChaosFillWaiting}
+                    className="btn-stamp mt-4 px-4 py-2 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
+                  >
+                    <Dices className="w-3.5 h-3.5" />
+                    <span>Chaos-fill waiting</span>
+                  </button>
+                )}
+              </div>
+            )}
 
-                <div className="w-full max-w-lg flex flex-col gap-2.5">
-                  <div className="c-slot px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs uppercase font-semibold">
-                      Opponent Intercept
-                    </span>
-                    {currentTurn.interceptSuccess ? (
-                      <span className="stamp-badge text-[11px] bg-[#c83e2b] text-white px-2.5 py-1 inline-flex items-center gap-1">
-                        <Zap className="w-3.5 h-3.5" />
-                        INTERCEPTED (+1)
-                      </span>
-                    ) : (
-                      <span className="stamp-badge text-[11px] bg-[#ede5d4] text-[#1f2022] border border-[#1f2022] px-2.5 py-1 inline-flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        MISSED
-                      </span>
-                    )}
-                  </div>
+            {/* 4. Round Reveal */}
+            {phase === 'ROUND_REVEAL' && (
+              <div className="flex flex-col items-center gap-4 animate-fade-in">
+                <div className={`w-full grid gap-4 ${revealTurns.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'max-w-lg mx-auto'}`}>
+                  {revealTurns.map((turn, idx) => (
+                    <div key={`${turn.team}-${idx}`} className="c-slot p-4 flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-xl font-extrabold uppercase">
+                          {turn.team} Team
+                        </span>
+                        <span className="font-mono text-xl font-bold tracking-[0.15em] px-2.5 py-0.5 rounded bg-[#1f2022] text-[#faf6ec]">
+                          {turn.secretCode.join('-')}
+                        </span>
+                      </div>
 
-                  <div className="c-slot px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs uppercase font-semibold">
-                      Teammate Decrypt
-                    </span>
-                    {currentTurn.decryptSuccess ? (
-                      <span className="stamp-badge text-[11px] bg-[#2b5b6c] text-white px-2.5 py-1 inline-flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        DECRYPTED
-                      </span>
-                    ) : (
-                      <span className="stamp-badge text-[11px] bg-[#d9a441] text-[#1f2022] border border-[#1f2022] px-2.5 py-1 inline-flex items-center gap-1">
-                        <ShieldOff className="w-3.5 h-3.5" />
-                        MISCOMM (+1)
-                      </span>
-                    )}
-                  </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {turn.clues.map((c, cIdx) => (
+                          <span
+                            key={cIdx}
+                            className="c-clue-slip px-2 py-0.5 font-mono text-[10px] font-bold uppercase"
+                            style={{ transform: 'none' }}
+                          >
+                            #{turn.secretCode[cIdx]}: {c}
+                          </span>
+                        ))}
+                      </div>
+
+                      {roundNumber > 1 && (
+                        <div className="flex items-center justify-between text-xs font-mono">
+                          <span>Intercept</span>
+                          {turn.interceptSuccess ? (
+                            <span className="stamp-badge text-[10px] bg-[#c83e2b] text-white px-2 py-0.5 inline-flex items-center gap-1">
+                              <Zap className="w-3 h-3" /> INTERCEPTED (+1)
+                            </span>
+                          ) : (
+                            <span className="stamp-badge text-[10px] bg-[#ede5d4] text-[#1f2022] border border-[#1f2022] px-2 py-0.5 inline-flex items-center gap-1">
+                              <ShieldCheck className="w-3 h-3" /> MISSED
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-xs font-mono">
+                        <span>Decrypt</span>
+                        {turn.decryptSuccess ? (
+                          <span className="stamp-badge text-[10px] bg-[#2b5b6c] text-white px-2 py-0.5 inline-flex items-center gap-1">
+                            <ShieldCheck className="w-3 h-3" /> DECRYPTED
+                          </span>
+                        ) : (
+                          <span className="stamp-badge text-[10px] bg-[#d9a441] text-[#1f2022] border border-[#1f2022] px-2 py-0.5 inline-flex items-center gap-1">
+                            <ShieldOff className="w-3 h-3" /> MISCOMM (+1)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 {canControlLobby && (
