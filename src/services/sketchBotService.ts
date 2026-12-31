@@ -4,6 +4,13 @@ import { buildChaosDoodle, buildProceduralDoodle } from '../games/sketch/doodleL
 import { CHAOS_CAPTIONS, getDecoyBluffs } from '../games/sketch/sketchPrompts';
 import { renderStrokesToWebP } from '../games/sketch/SketchCanvas';
 import { DEFAULT_GEMINI_MODEL, botService } from './botService';
+import {
+  ThinkingPreference,
+  buildThinkingConfig,
+  getNextLowerThinkingLevel,
+  getTimeoutMs,
+  resolveInitialThinkingLevel
+} from './geminiPresets';
 
 function stripDataUrlPrefix(dataUrl: string): { mimeType: string; data: string } | null {
   const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
@@ -16,37 +23,46 @@ async function callGeminiVisionJson<T>(
   imageDataUrl: string,
   apiKey: string,
   model: string = DEFAULT_GEMINI_MODEL,
-  systemPrompt?: string
+  systemPrompt?: string,
+  thinkingPreference: ThinkingPreference = 'auto'
 ): Promise<T> {
   const parsed = stripDataUrlPrefix(imageDataUrl);
   if (!parsed) throw new Error('Invalid drawing image data.');
 
   const formattedModel = model.startsWith('models/') ? model : `models/${model}`;
   const url = `https://generativelanguage.googleapis.com/v1beta/${formattedModel}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-
-  const body: any = {
-    contents: [
-      {
-        parts: [
-          { text: prompt },
-          { inline_data: { mime_type: parsed.mimeType, data: parsed.data } }
-        ]
-      }
-    ],
-    generationConfig: {
-      response_mime_type: 'application/json',
-      temperature: 0.85
-    }
-  };
-
-  if (systemPrompt?.trim()) {
-    body.systemInstruction = { parts: [{ text: systemPrompt.trim() }] };
-  }
+  const timeoutMs = getTimeoutMs(model, 'creative');
+  let currentThinking = resolveInitialThinkingLevel(model, thinkingPreference, 'creative');
 
   let lastError: Error | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const generationConfig: Record<string, any> = {
+      response_mime_type: 'application/json',
+      temperature: 0.85
+    };
+    const thinkingConfig = buildThinkingConfig(currentThinking);
+    if (thinkingConfig) {
+      generationConfig.thinkingConfig = thinkingConfig;
+    }
+
+    const body: any = {
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: parsed.mimeType, data: parsed.data } }
+          ]
+        }
+      ],
+      generationConfig
+    };
+
+    if (systemPrompt?.trim()) {
+      body.systemInstruction = { parts: [{ text: systemPrompt.trim() }] };
+    }
+
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 14000);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -58,6 +74,10 @@ async function callGeminiVisionJson<T>(
 
       if (!response.ok) {
         const errText = await response.text().catch(() => '');
+        if (response.status === 400 && currentThinking !== 'OFF' && /thinking/i.test(errText)) {
+          currentThinking = 'OFF';
+          continue;
+        }
         throw new Error(`Gemini Vision error (${response.status}): ${errText.slice(0, 120)}`);
       }
 
@@ -82,6 +102,15 @@ async function callGeminiVisionJson<T>(
     } catch (err: any) {
       clearTimeout(timeoutId);
       lastError = err;
+      const isTimeout = err?.name === 'AbortError' || /abort|timeout/i.test(String(err?.message || ''));
+      if (isTimeout) {
+        const lower = getNextLowerThinkingLevel(currentThinking);
+        if (lower !== null) {
+          currentThinking = lower;
+          continue;
+        }
+      }
+      if (attempt >= 1) break;
       await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
     }
   }
@@ -125,7 +154,8 @@ class SketchBotService {
     promptText: string,
     apiKey?: string,
     model?: string,
-    systemPrompt?: string
+    systemPrompt?: string,
+    thinkingLevel?: ThinkingPreference
   ): Promise<{ strokes: SketchStroke[]; imageDataUrl?: string }> {
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
@@ -142,7 +172,8 @@ Schema:
           prompt,
           apiKey,
           model || DEFAULT_GEMINI_MODEL,
-          systemPrompt
+          systemPrompt,
+          { thinkingLevel, taskKind: 'creative' }
         );
         const strokes = normalizeGeminiStrokes(result?.strokes);
         if (strokes.length >= 2) {
@@ -186,7 +217,8 @@ Schema:
     mode: 'caption' | 'bluff',
     apiKey?: string,
     model?: string,
-    systemPrompt?: string
+    systemPrompt?: string,
+    thinkingLevel?: ThinkingPreference
   ): Promise<string> {
     if (botType === 'gemini' && apiKey?.trim()) {
       const dataUrl = imageDataUrl || renderStrokesToWebP(strokes, 448, 0.72);
@@ -204,7 +236,8 @@ Return JSON: { "text": "<3-7 word caption>" }`;
             dataUrl,
             apiKey,
             model || DEFAULT_GEMINI_MODEL,
-            systemPrompt
+            systemPrompt,
+            thinkingLevel
           );
           const text = typeof res?.text === 'string' ? res.text.trim() : '';
           if (text) return text.slice(0, 72);

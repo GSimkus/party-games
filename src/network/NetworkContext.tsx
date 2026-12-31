@@ -27,6 +27,7 @@ import {
   initSketchGameState
 } from '../games/sketch/sketchLogic';
 import { DEFAULT_GEMINI_MODEL, botService } from '../services/botService';
+import { ThinkingPreference } from '../services/geminiPresets';
 import { localBotService } from '../services/localBotService';
 import { sketchBotService } from '../services/sketchBotService';
 
@@ -45,12 +46,18 @@ interface NetworkContextValue {
   setGeminiApiKey: (key: string) => void;
   geminiModel: string;
   setGeminiModel: (model: string) => void;
+  geminiCreativeModel: string;
+  setGeminiCreativeModel: (model: string) => void;
+  geminiThinkingLevel: ThinkingPreference;
+  setGeminiThinkingLevel: (level: ThinkingPreference) => void;
   addBot: (
     type: BotType,
     team?: TeamId,
     model?: string,
     systemPrompt?: string,
-    name?: string
+    name?: string,
+    creativeModel?: string,
+    thinkingLevel?: ThinkingPreference
   ) => void;
   removeBot: (botId: string) => void;
   setPlayerTeam: (playerId: string, team: TeamId) => void;
@@ -103,6 +110,25 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     localStorage.setItem('bw_gemini_model', model);
   };
 
+  const [geminiCreativeModel, setGeminiCreativeModelState] = useState<string>(() => {
+    return localStorage.getItem('bw_gemini_creative_model') || '';
+  });
+
+  const setGeminiCreativeModel = (model: string) => {
+    setGeminiCreativeModelState(model);
+    localStorage.setItem('bw_gemini_creative_model', model);
+  };
+
+  const [geminiThinkingLevel, setGeminiThinkingLevelState] = useState<ThinkingPreference>(() => {
+    const saved = localStorage.getItem('bw_gemini_thinking_level') as ThinkingPreference | null;
+    return saved || 'auto';
+  });
+
+  const setGeminiThinkingLevel = (level: ThinkingPreference) => {
+    setGeminiThinkingLevelState(level);
+    localStorage.setItem('bw_gemini_thinking_level', level);
+  };
+
   const [spectrumState, setSpectrumState] = useState<SpectrumGameState | null>(null);
   const [cipherState, setCipherState] = useState<CipherGameState | null>(null);
   const [sketchState, setSketchState] = useState<SketchGameState | null>(null);
@@ -115,7 +141,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     cipher: null as CipherGameState | null,
     sketch: null as SketchGameState | null,
     apiKey: geminiApiKey,
-    model: geminiModel
+    model: geminiModel,
+    creativeModel: geminiCreativeModel,
+    thinkingLevel: geminiThinkingLevel
   });
 
   useEffect(() => {
@@ -126,9 +154,21 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       cipher: cipherState,
       sketch: sketchState,
       apiKey: geminiApiKey,
-      model: geminiModel
+      model: geminiModel,
+      creativeModel: geminiCreativeModel,
+      thinkingLevel: geminiThinkingLevel
     };
-  }, [players, roomSettings, spectrumState, cipherState, sketchState, geminiApiKey, geminiModel]);
+  }, [
+    players,
+    roomSettings,
+    spectrumState,
+    cipherState,
+    sketchState,
+    geminiApiKey,
+    geminiModel,
+    geminiCreativeModel,
+    geminiThinkingLevel
+  ]);
 
   // Listen to peer connection status
   useEffect(() => {
@@ -178,14 +218,21 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const activeGiver = players.find(p => p.id === spectrumState.currentClueGiverId);
       if (activeGiver?.isBot) {
         const timer = setTimeout(async () => {
-          const botModel = activeGiver.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+          const botModel =
+            activeGiver.botCreativeModel ||
+            hostStateRef.current.creativeModel ||
+            activeGiver.botModel ||
+            hostStateRef.current.model ||
+            DEFAULT_GEMINI_MODEL;
+          const thinking = activeGiver.botThinkingLevel || hostStateRef.current.thinkingLevel;
           const clueResult = await botService.generateSpectrumClue(
             activeGiver.botType || 'chaos',
             { left: spectrumState.currentCard!.left, right: spectrumState.currentCard!.right },
             spectrumState.secretTarget,
             hostStateRef.current.apiKey,
             botModel,
-            activeGiver.systemPrompt
+            activeGiver.systemPrompt,
+            thinking
           );
           dispatchSpectrumAction({
             type: 'SUBMIT_CLUE',
@@ -207,13 +254,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       botGuessers.forEach((bot, index) => {
         const timer = setTimeout(async () => {
           const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+          const thinking = bot.botThinkingLevel || hostStateRef.current.thinkingLevel;
           const guessResult = await botService.generateSpectrumGuess(
             bot.botType || 'chaos',
             { left: spectrumState.currentCard!.left, right: spectrumState.currentCard!.right },
             spectrumState.clue,
             hostStateRef.current.apiKey,
             botModel,
-            bot.systemPrompt
+            bot.systemPrompt,
+            thinking
           );
 
           dispatchSpectrumAction({
@@ -253,7 +302,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             return;
           }
 
-          const botModel = encryptor.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+          const botModel =
+            encryptor.botCreativeModel ||
+            hostStateRef.current.creativeModel ||
+            encryptor.botModel ||
+            hostStateRef.current.model ||
+            DEFAULT_GEMINI_MODEL;
+          const thinking = encryptor.botThinkingLevel || hostStateRef.current.thinkingLevel;
           const teamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
           const usedClues = Object.values(teamState.clueHistory).flat();
           const result = await botService.generateCipherClues(
@@ -263,7 +318,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             hostStateRef.current.apiKey,
             botModel,
             encryptor.systemPrompt,
-            usedClues
+            usedClues,
+            thinking
           );
 
           // Verify game state hasn't moved on during the async API call
@@ -325,6 +381,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
               }
 
               const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+              const thinking = leadBot.botThinkingLevel || hostStateRef.current.thinkingLevel;
               const targetTeamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
               const result = await botService.generateCipherInterceptGuess(
                 leadBot.botType || 'chaos',
@@ -332,7 +389,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 targetTeamState.clueHistory,
                 hostStateRef.current.apiKey,
                 botModel,
-                leadBot.systemPrompt
+                leadBot.systemPrompt,
+                thinking
               );
 
               const postCheck = hostStateRef.current.cipher;
@@ -385,6 +443,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
               }
 
               const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+              const thinking = leadBot.botThinkingLevel || hostStateRef.current.thinkingLevel;
               const teamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
               const result = await botService.generateCipherDecryptGuess(
                 leadBot.botType || 'chaos',
@@ -392,7 +451,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 teamState.keywords,
                 hostStateRef.current.apiKey,
                 botModel,
-                leadBot.systemPrompt
+                leadBot.systemPrompt,
+                thinking
               );
 
               const postCheck = hostStateRef.current.cipher;
@@ -459,7 +519,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const currentChain = pre.chains.find((c) => c.id === assigned.id);
           if (!currentChain) return;
           const prev = getLastEntry(currentChain);
-          const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+          const botModel =
+            bot.botCreativeModel ||
+            hostStateRef.current.creativeModel ||
+            bot.botModel ||
+            hostStateRef.current.model ||
+            DEFAULT_GEMINI_MODEL;
+          const thinking = bot.botThinkingLevel || hostStateRef.current.thinkingLevel;
 
           if (stepKind === 'draw') {
             const promptText =
@@ -471,7 +537,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
               promptText,
               hostStateRef.current.apiKey,
               botModel,
-              bot.systemPrompt
+              bot.systemPrompt,
+              thinking
             );
 
             const post = hostStateRef.current.sketch;
@@ -503,7 +570,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
               'caption',
               hostStateRef.current.apiKey,
               botModel,
-              bot.systemPrompt
+              bot.systemPrompt,
+              thinking
             );
 
             const post = hostStateRef.current.sketch;
@@ -552,7 +620,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
           const lastDraw = getLastDrawingEntry(currentChain);
           const exclude = [currentChain.originPrompt, ...Object.values(currentChain.bluffs)];
-          const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+          const botModel =
+            bot.botCreativeModel ||
+            hostStateRef.current.creativeModel ||
+            bot.botModel ||
+            hostStateRef.current.model ||
+            DEFAULT_GEMINI_MODEL;
+          const thinking = bot.botThinkingLevel || hostStateRef.current.thinkingLevel;
           const bluff = await sketchBotService.generateCaption(
             bot.botType || 'chaos',
             lastDraw?.strokes || [],
@@ -562,7 +636,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             'bluff',
             hostStateRef.current.apiKey,
             botModel,
-            bot.systemPrompt
+            bot.systemPrompt,
+            thinking
           );
 
           const post = hostStateRef.current.sketch;
@@ -1049,7 +1124,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     team: TeamId = 'white',
     model?: string,
     systemPrompt?: string,
-    name?: string
+    name?: string,
+    creativeModel?: string,
+    thinkingLevel?: ThinkingPreference
   ) => {
     if (!isHost) return;
     const botId = `bot-${type}-${Date.now()}`;
@@ -1074,6 +1151,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isBot: true,
       botType: type,
       botModel: type === 'gemini' ? botModel : type === 'local' ? 'bge-small' : undefined,
+      botCreativeModel: type === 'gemini' ? creativeModel || undefined : undefined,
+      botThinkingLevel: type === 'gemini' ? thinkingLevel || undefined : undefined,
       systemPrompt: systemPrompt?.trim() || undefined
     };
 
@@ -1277,6 +1356,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setGeminiApiKey,
         geminiModel,
         setGeminiModel,
+        geminiCreativeModel,
+        setGeminiCreativeModel,
+        geminiThinkingLevel,
+        setGeminiThinkingLevel,
         addBot,
         removeBot,
         setPlayerTeam,

@@ -1,4 +1,5 @@
 import { SketchMode } from './sketch';
+import { ThinkingPreference } from '../services/geminiPresets';
 
 export type GameId = 'spectrum' | 'cipher' | 'sketch';
 
@@ -21,6 +22,8 @@ export interface Player {
   isBot?: boolean;
   botType?: BotType;
   botModel?: string;
+  botCreativeModel?: string;
+  botThinkingLevel?: ThinkingPreference;
   systemPrompt?: string;
 }
 

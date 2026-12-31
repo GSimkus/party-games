@@ -112,6 +112,10 @@ export const LobbyView: React.FC = () => {
     setGeminiApiKey,
     geminiModel,
     setGeminiModel,
+    geminiCreativeModel,
+    setGeminiCreativeModel,
+    geminiThinkingLevel,
+    setGeminiThinkingLevel,
     addBot,
     removeBot,
     setPlayerTeam,
@@ -866,6 +870,10 @@ export const LobbyView: React.FC = () => {
         onSaveApiKey={(key) => setGeminiApiKey(key)}
         model={geminiModel}
         onSaveModel={(model) => setGeminiModel(model)}
+        creativeModel={geminiCreativeModel}
+        onSaveCreativeModel={(m) => setGeminiCreativeModel(m)}
+        thinkingLevel={geminiThinkingLevel}
+        onSaveThinkingLevel={(lvl) => setGeminiThinkingLevel(lvl)}
       />
 
       {/* Add Bot Modal */}
@@ -874,8 +882,8 @@ export const LobbyView: React.FC = () => {
         onClose={() => setShowAddBotModal(false)}
         defaultModel={geminiModel}
         gameId={roomSettings.gameId}
-        onAddBot={(type, team, model, systemPrompt, name) =>
-          addBot(type, team, model, systemPrompt, name)
+        onAddBot={(type, team, model, systemPrompt, name, creativeModel, thinkingLevel) =>
+          addBot(type, team, model, systemPrompt, name, creativeModel, thinkingLevel)
         }
       />
     </div>

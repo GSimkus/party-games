@@ -1,22 +1,30 @@
 import React, { useState } from 'react';
 import { Bot, Cpu, Dices, X } from 'lucide-react';
 import { BotType, GameId, TeamId } from '../../types/network';
+import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_PRESETS,
+  ThinkingPreference
+} from '../../services/geminiPresets';
 
 interface AddBotModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultModel: string;
   gameId: GameId;
-  onAddBot: (type: BotType, team: TeamId, model?: string, systemPrompt?: string, name?: string) => void;
+  onAddBot: (
+    type: BotType,
+    team: TeamId,
+    model?: string,
+    systemPrompt?: string,
+    name?: string,
+    creativeModel?: string,
+    thinkingLevel?: ThinkingPreference
+  ) => void;
 }
 
 const MODEL_PRESETS = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Recommended Default)' },
-  { id: 'gemini-4-neon', label: 'Gemini 4 Neon (High-Performance Reasoning)' },
-  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Heavy-Duty Reasoning)' },
-  { id: 'gemini-4-argon', label: 'Gemini 4 Argon (Core Tier)' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Fast & Efficient)' },
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Budget)' },
+  ...GEMINI_MODEL_PRESETS.map((m) => ({ id: m.id, label: m.displayName })),
   { id: 'custom', label: 'Custom Model ID...' }
 ];
 
@@ -48,8 +56,10 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
 }) => {
   const [botType, setBotType] = useState<BotType>('gemini');
   const [name, setName] = useState<string>('');
-  const [selectedModel, setSelectedModel] = useState<string>(defaultModel || 'gemini-4-hydrogen');
+  const [selectedModel, setSelectedModel] = useState<string>(defaultModel || DEFAULT_GEMINI_MODEL);
   const [customModel, setCustomModel] = useState<string>('');
+  const [creativeModel, setCreativeModel] = useState<string>('');
+  const [thinkingLevel, setThinkingLevel] = useState<ThinkingPreference>('auto');
   const [systemPrompt, setSystemPrompt] = useState<string>('');
   const [team, setTeam] = useState<TeamId>('white');
 
@@ -63,7 +73,15 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
       onAddBot('local', team, 'bge-small', undefined, name.trim() || undefined);
     } else {
       const finalModel = selectedModel === 'custom' ? customModel.trim() || defaultModel : selectedModel;
-      onAddBot('gemini', team, finalModel, systemPrompt.trim() || undefined, name.trim() || undefined);
+      onAddBot(
+        'gemini',
+        team,
+        finalModel,
+        systemPrompt.trim() || undefined,
+        name.trim() || undefined,
+        creativeModel || undefined,
+        thinkingLevel !== 'auto' ? thinkingLevel : undefined
+      );
     }
     onClose();
   };
@@ -187,6 +205,48 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                     className="input-print w-full mt-2 px-3.5 py-2 text-xs font-mono"
                   />
                 )}
+
+                <details className="mt-2 rounded border border-dashed border-[#b8ae99] bg-[#ede5d4]/60 px-3 py-2">
+                  <summary className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5b564b] cursor-pointer select-none">
+                    Per-task override &amp; thinking (optional)
+                  </summary>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                    <div>
+                      <label className="block font-mono text-[9px] font-bold uppercase text-[#5b564b] mb-0.5">
+                        Clue / Draw / Vision
+                      </label>
+                      <select
+                        value={creativeModel}
+                        onChange={(e) => setCreativeModel(e.target.value)}
+                        className="input-print w-full px-2 py-1.5 text-[11px]"
+                      >
+                        <option value="">Same as above</option>
+                        {GEMINI_MODEL_PRESETS.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-mono text-[9px] font-bold uppercase text-[#5b564b] mb-0.5">
+                        Thinking Level
+                      </label>
+                      <select
+                        value={thinkingLevel}
+                        onChange={(e) => setThinkingLevel(e.target.value as ThinkingPreference)}
+                        className="input-print w-full px-2 py-1.5 text-[11px]"
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="OFF">Off</option>
+                        <option value="MINIMAL">Minimal</option>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIUM">Medium</option>
+                        <option value="HIGH">High</option>
+                      </select>
+                    </div>
+                  </div>
+                </details>
               </div>
 
               <div>

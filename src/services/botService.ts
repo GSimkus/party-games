@@ -1,6 +1,22 @@
 import { BotType } from '../types/network';
 import { TeamKeywords } from '../types/cipher';
 import { localBotService } from './localBotService';
+import {
+  BotTaskKind,
+  DEFAULT_GEMINI_MODEL,
+  ThinkingPreference,
+  buildThinkingConfig,
+  getNextLowerThinkingLevel,
+  getTimeoutMs,
+  resolveInitialThinkingLevel
+} from './geminiPresets';
+
+export { DEFAULT_GEMINI_MODEL };
+
+export interface GeminiCallOptions {
+  thinkingLevel?: ThinkingPreference;
+  taskKind?: BotTaskKind;
+}
 
 const CHAOS_EXCUSES = [
   'I threw a virtual dart at the screen.',
@@ -54,8 +70,6 @@ export interface GeminiModelInfo {
   description?: string;
 }
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
-
 export class BotService {
   // Query available models from the Gemini API
   public async fetchAvailableGeminiModels(apiKey: string): Promise<GeminiModelInfo[]> {
@@ -108,36 +122,51 @@ export class BotService {
     }
   }
 
-  // Safe helper to invoke Gemini REST API with timeout & retry
+  // Safe helper to invoke Gemini REST API with adaptive thinkingLevel, timeout step-down & retry
   public async callGeminiJson<T>(
     prompt: string,
     apiKey: string,
     model: string = DEFAULT_GEMINI_MODEL,
-    systemPrompt?: string
+    systemPrompt?: string,
+    options?: GeminiCallOptions
   ): Promise<T> {
     const formattedModel = model.startsWith('models/') ? model : `models/${model}`;
     const url = `https://generativelanguage.googleapis.com/v1beta/${formattedModel}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    const taskKind: BotTaskKind = options?.taskKind || 'fast';
+    const timeoutMs = getTimeoutMs(model, taskKind);
 
-    const body: any = {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        response_mime_type: 'application/json',
-        temperature: 0.7
-      }
-    };
-
-    if (systemPrompt?.trim()) {
-      body.systemInstruction = {
-        parts: [{ text: systemPrompt.trim() }]
-      };
-    }
+    let currentThinking = resolveInitialThinkingLevel(
+      model,
+      options?.thinkingLevel || 'auto',
+      taskKind
+    );
 
     let lastError: Error | null = null;
 
-    // Retry up to 2 times with backoff
-    for (let attempt = 0; attempt < 2; attempt++) {
+    // Up to 3 attempts so timeouts can step down thinkingLevel (e.g. MEDIUM -> LOW -> MINIMAL/OFF)
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const generationConfig: Record<string, any> = {
+        response_mime_type: 'application/json',
+        temperature: 0.7
+      };
+      const thinkingConfig = buildThinkingConfig(currentThinking);
+      if (thinkingConfig) {
+        generationConfig.thinkingConfig = thinkingConfig;
+      }
+
+      const body: any = {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig
+      };
+
+      if (systemPrompt?.trim()) {
+        body.systemInstruction = {
+          parts: [{ text: systemPrompt.trim() }]
+        };
+      }
+
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
       try {
         const response = await fetch(url, {
@@ -151,6 +180,15 @@ export class BotService {
 
         if (!response.ok) {
           const errText = await response.text().catch(() => '');
+          // If model doesn't support thinkingConfig, immediately strip it and retry
+          if (
+            response.status === 400 &&
+            currentThinking !== 'OFF' &&
+            /thinking/i.test(errText)
+          ) {
+            currentThinking = 'OFF';
+            continue;
+          }
           throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 150)}`);
         }
 
@@ -187,7 +225,21 @@ export class BotService {
       } catch (err: any) {
         clearTimeout(timeoutId);
         lastError = err;
-        // Exponential backoff
+
+        // Step down thinking level on timeout before next attempt
+        const isTimeout = err?.name === 'AbortError' || /abort|timeout/i.test(String(err?.message || ''));
+        if (isTimeout) {
+          const lower = getNextLowerThinkingLevel(currentThinking);
+          if (lower !== null) {
+            currentThinking = lower;
+            continue;
+          }
+        }
+
+        // Only backoff-retry transient non-timeout errors once more (2 total tries)
+        if (attempt >= 1) {
+          break;
+        }
         await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
       }
     }
@@ -202,7 +254,8 @@ export class BotService {
     clue: string,
     apiKey?: string,
     model?: string,
-    systemPrompt?: string
+    systemPrompt?: string,
+    thinkingLevel?: ThinkingPreference
   ): Promise<BotGuessResult> {
     // If Local on-device bot (Xenova/bge-small-en-v1.5)
     if (botType === 'local') {
@@ -228,7 +281,8 @@ Respond with a JSON object in this exact schema:
           prompt,
           apiKey,
           model || DEFAULT_GEMINI_MODEL,
-          systemPrompt
+          systemPrompt,
+          { thinkingLevel, taskKind: 'fast' }
         );
 
         // Robust parsing: check rating, guess, score, value, number
@@ -299,7 +353,8 @@ Respond with a JSON object in this exact schema:
     target: number,
     apiKey?: string,
     model?: string,
-    systemPrompt?: string
+    systemPrompt?: string,
+    thinkingLevel?: ThinkingPreference
   ): Promise<BotClueResult> {
     if (botType === 'local') {
       try {
@@ -332,7 +387,8 @@ Respond with JSON in this schema:
           prompt,
           apiKey,
           model || DEFAULT_GEMINI_MODEL,
-          systemPrompt
+          systemPrompt,
+          { thinkingLevel, taskKind: 'creative' }
         );
         if (result?.clue && typeof result.clue === 'string') {
           return {
@@ -362,7 +418,8 @@ Respond with JSON in this schema:
     apiKey?: string,
     model?: string,
     systemPrompt?: string,
-    usedClues?: string[]
+    usedClues?: string[],
+    thinkingLevel?: ThinkingPreference
   ): Promise<CipherBotCluesResult> {
     if (botType === 'local') {
       try {
@@ -409,7 +466,8 @@ Respond with JSON in this schema:
           prompt,
           apiKey,
           model || DEFAULT_GEMINI_MODEL,
-          systemPrompt
+          systemPrompt,
+          { thinkingLevel, taskKind: 'creative' }
         );
 
         if (Array.isArray(result?.clues) && result.clues.length >= 3) {
@@ -440,7 +498,8 @@ Respond with JSON in this schema:
     keywords: TeamKeywords,
     apiKey?: string,
     model?: string,
-    systemPrompt?: string
+    systemPrompt?: string,
+    thinkingLevel?: ThinkingPreference
   ): Promise<CipherBotGuessResult> {
     if (botType === 'local') {
       try {
@@ -480,7 +539,8 @@ Respond with JSON in this schema:
           prompt,
           apiKey,
           model || DEFAULT_GEMINI_MODEL,
-          systemPrompt
+          systemPrompt,
+          { thinkingLevel, taskKind: 'fast' }
         );
 
         const parsedDigits = this.extractThreeDistinctDigits(result?.guess);
@@ -507,7 +567,8 @@ Respond with JSON in this schema:
     clueHistory: { [slot: number]: string[] },
     apiKey?: string,
     model?: string,
-    systemPrompt?: string
+    systemPrompt?: string,
+    thinkingLevel?: ThinkingPreference
   ): Promise<CipherBotGuessResult> {
     if (botType === 'local') {
       try {
@@ -548,7 +609,8 @@ Respond with JSON in this schema:
           prompt,
           apiKey,
           model || DEFAULT_GEMINI_MODEL,
-          systemPrompt
+          systemPrompt,
+          { thinkingLevel, taskKind: 'fast' }
         );
 
         const parsedDigits = this.extractThreeDistinctDigits(result?.guess);

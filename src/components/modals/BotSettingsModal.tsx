@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { Bot, Dices, Lock, RefreshCw, X } from 'lucide-react';
 import { botService, GeminiModelInfo } from '../../services/botService';
+import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_PRESETS,
+  ThinkingPreference
+} from '../../services/geminiPresets';
 
-const DEFAULT_PRESET_MODELS: GeminiModelInfo[] = [
-  { id: 'gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen (Recommended Default)' },
-  { id: 'gemini-4-neon', displayName: 'Gemini 4 Neon (High-Performance Reasoning)' },
-  { id: 'gemini-4-carbon', displayName: 'Gemini 4 Carbon (Heavy-Duty Reasoning)' },
-  { id: 'gemini-4-argon', displayName: 'Gemini 4 Argon (Core Tier)' },
-  { id: 'gemini-3.8-flash', displayName: 'Gemini 3.8 Flash (Fast & Efficient)' },
-  { id: 'gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite (Budget)' }
-];
+const DEFAULT_PRESET_MODELS: GeminiModelInfo[] = GEMINI_MODEL_PRESETS.map((m) => ({
+  id: m.id,
+  displayName: m.displayName
+}));
 
 interface BotSettingsModalProps {
   isOpen: boolean;
@@ -18,6 +19,10 @@ interface BotSettingsModalProps {
   onSaveApiKey: (key: string) => void;
   model: string;
   onSaveModel: (model: string) => void;
+  creativeModel: string;
+  onSaveCreativeModel: (model: string) => void;
+  thinkingLevel: ThinkingPreference;
+  onSaveThinkingLevel: (level: ThinkingPreference) => void;
 }
 
 export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
@@ -26,14 +31,24 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
   apiKey,
   onSaveApiKey,
   model,
-  onSaveModel
+  onSaveModel,
+  creativeModel,
+  onSaveCreativeModel,
+  thinkingLevel,
+  onSaveThinkingLevel
 }) => {
   const [keyInput, setKeyInput] = useState(apiKey);
   const isInitialCustom = model && !DEFAULT_PRESET_MODELS.some((m) => m.id === model);
   const [selectedModel, setSelectedModel] = useState<string>(
-    isInitialCustom ? 'custom' : model || 'gemini-4-hydrogen'
+    isInitialCustom ? 'custom' : model || DEFAULT_GEMINI_MODEL
   );
   const [customModel, setCustomModel] = useState<string>(isInitialCustom ? model : '');
+  const [selectedCreativeModel, setSelectedCreativeModel] = useState<string>(
+    creativeModel || ''
+  );
+  const [selectedThinking, setSelectedThinking] = useState<ThinkingPreference>(
+    thinkingLevel || 'auto'
+  );
   const [availableModels, setAvailableModels] = useState<GeminiModelInfo[]>(DEFAULT_PRESET_MODELS);
   const [loadingModels, setLoadingModels] = useState<boolean>(false);
   const [fetchStatus, setFetchStatus] = useState<string>('');
@@ -74,10 +89,12 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
     e.preventDefault();
     const finalModel =
       selectedModel === 'custom'
-        ? customModel.trim() || 'gemini-4-hydrogen'
-        : selectedModel || 'gemini-4-hydrogen';
+        ? customModel.trim() || DEFAULT_GEMINI_MODEL
+        : selectedModel || DEFAULT_GEMINI_MODEL;
     onSaveApiKey(keyInput.trim());
     onSaveModel(finalModel);
+    onSaveCreativeModel(selectedCreativeModel.trim());
+    onSaveThinkingLevel(selectedThinking);
     onClose();
   };
 
@@ -183,7 +200,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#5b564b]">
-                Default Model
+                Default / Guessing Model
               </label>
               <button
                 type="button"
@@ -226,6 +243,47 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
             )}
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[#5b564b] mb-1">
+                Clue, Drawing &amp; Vision Override
+              </label>
+              <select
+                value={selectedCreativeModel}
+                onChange={(e) => setSelectedCreativeModel(e.target.value)}
+                className="input-print w-full px-3 py-2 text-xs font-medium"
+              >
+                <option value="">Same as default</option>
+                {availableModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.displayName || m.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[#5b564b] mb-1">
+                Thinking Level
+              </label>
+              <select
+                value={selectedThinking}
+                onChange={(e) => setSelectedThinking(e.target.value as ThinkingPreference)}
+                className="input-print w-full px-3 py-2 text-xs font-medium"
+              >
+                <option value="auto">Auto (Low on heavy, Med on fast)</option>
+                <option value="OFF">Off (Fastest)</option>
+                <option value="MINIMAL">Minimal</option>
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+              </select>
+            </div>
+          </div>
+          <p className="font-mono text-[10px] text-[#5b564b] -mt-2">
+            Timeouts automatically retry with a lower thinking level before falling back.
+          </p>
+
           <div className="p-3 rounded bg-[#ede5d4] border-[1.5px] border-[#b8ae99] flex flex-col gap-1">
             <span className="font-mono text-[11px] font-bold text-[#1f2022] inline-flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-[#2b5b6c]" />
@@ -267,10 +325,14 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
               onClick={() => {
                 setKeyInput('');
                 onSaveApiKey('');
-                setSelectedModel('gemini-4-hydrogen');
+                setSelectedModel(DEFAULT_GEMINI_MODEL);
                 setCustomModel('');
-                onSaveModel('gemini-4-hydrogen');
-                setTestStatus('API key cleared and model reset to gemini-4-hydrogen.');
+                setSelectedCreativeModel('');
+                setSelectedThinking('auto');
+                onSaveModel(DEFAULT_GEMINI_MODEL);
+                onSaveCreativeModel('');
+                onSaveThinkingLevel('auto');
+                setTestStatus(`API key cleared and model reset to ${DEFAULT_GEMINI_MODEL}.`);
               }}
               className="font-mono text-xs font-bold uppercase text-[#c83e2b] px-2.5 py-2 hover:bg-[#fceae7] rounded transition"
             >
