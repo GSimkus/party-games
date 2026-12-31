@@ -7,6 +7,7 @@ import { SpectrumGame } from './games/spectrum/SpectrumGame';
 import { CipherGame } from './games/cipher/CipherGame';
 import { SketchGame } from './games/sketch/SketchGame';
 import { useWakeLock } from './utils/useWakeLock';
+import { APP_PROTOCOL, BRAND } from './config/brand';
 
 export type CipherTheme = 'manila' | 'dark';
 
@@ -23,14 +24,19 @@ const GameRouter: React.FC = () => {
   } = useNetwork();
 
   const [cipherTheme, setCipherTheme] = useState<CipherTheme>(() => {
-    return localStorage.getItem('bw_cipher_theme') === 'dark' ? 'dark' : 'manila';
+    return localStorage.getItem(APP_PROTOCOL.storageKeys.cipherTheme) === 'dark' ? 'dark' : 'manila';
   });
+
+  // Keep browser tab title synced with the centralized brand config
+  useEffect(() => {
+    document.title = BRAND.pageTitle;
+  }, []);
 
   // Prevent host smartphone from sleeping and dropping the WebRTC room
   const wakeLockActive = useWakeLock(isHost && !!roomCode);
 
   useEffect(() => {
-    localStorage.setItem('bw_cipher_theme', cipherTheme);
+    localStorage.setItem(APP_PROTOCOL.storageKeys.cipherTheme, cipherTheme);
   }, [cipherTheme]);
 
   // If in TV / Spectator mode, always render the public TV stage
@@ -72,7 +78,7 @@ const GameRouter: React.FC = () => {
               <Radio className="w-4 h-4 text-[#c83e2b] shrink-0" strokeWidth={2.5} />
             )}
             <span className="font-display text-lg font-extrabold tracking-wider leading-none">
-              BRAINWAVE
+              {BRAND.wordmark}
             </span>
             <span className="opacity-35">/</span>
             <span className="font-mono font-bold tracking-wider px-2 py-0.5 rounded border border-current/25 text-[11px]">

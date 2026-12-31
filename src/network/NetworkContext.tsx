@@ -30,6 +30,7 @@ import { DEFAULT_GEMINI_MODEL, botService } from '../services/botService';
 import { ThinkingPreference } from '../services/geminiPresets';
 import { localBotService } from '../services/localBotService';
 import { sketchBotService } from '../services/sketchBotService';
+import { APP_PROTOCOL } from '../config/brand';
 
 interface NetworkContextValue {
   status: ConnectionStatus;
@@ -91,42 +92,42 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
 
   const [geminiApiKey, setGeminiApiKeyState] = useState<string>(() => {
-    return localStorage.getItem('bw_gemini_api_key') || '';
+    return localStorage.getItem(APP_PROTOCOL.storageKeys.geminiApiKey) || '';
   });
 
   const setGeminiApiKey = (key: string) => {
     setGeminiApiKeyState(key);
-    localStorage.setItem('bw_gemini_api_key', key);
+    localStorage.setItem(APP_PROTOCOL.storageKeys.geminiApiKey, key);
   };
 
   const [geminiModel, setGeminiModelState] = useState<string>(() => {
-    const saved = localStorage.getItem('bw_gemini_model');
+    const saved = localStorage.getItem(APP_PROTOCOL.storageKeys.geminiModel);
     if (!saved || saved === 'gemini-3-flash-preview') return DEFAULT_GEMINI_MODEL;
     return saved;
   });
 
   const setGeminiModel = (model: string) => {
     setGeminiModelState(model);
-    localStorage.setItem('bw_gemini_model', model);
+    localStorage.setItem(APP_PROTOCOL.storageKeys.geminiModel, model);
   };
 
   const [geminiCreativeModel, setGeminiCreativeModelState] = useState<string>(() => {
-    return localStorage.getItem('bw_gemini_creative_model') || '';
+    return localStorage.getItem(APP_PROTOCOL.storageKeys.geminiCreativeModel) || '';
   });
 
   const setGeminiCreativeModel = (model: string) => {
     setGeminiCreativeModelState(model);
-    localStorage.setItem('bw_gemini_creative_model', model);
+    localStorage.setItem(APP_PROTOCOL.storageKeys.geminiCreativeModel, model);
   };
 
   const [geminiThinkingLevel, setGeminiThinkingLevelState] = useState<ThinkingPreference>(() => {
-    const saved = localStorage.getItem('bw_gemini_thinking_level') as ThinkingPreference | null;
+    const saved = localStorage.getItem(APP_PROTOCOL.storageKeys.geminiThinkingLevel) as ThinkingPreference | null;
     return saved || 'auto';
   });
 
   const setGeminiThinkingLevel = (level: ThinkingPreference) => {
     setGeminiThinkingLevelState(level);
-    localStorage.setItem('bw_gemini_thinking_level', level);
+    localStorage.setItem(APP_PROTOCOL.storageKeys.geminiThinkingLevel, level);
   };
 
   const [spectrumState, setSpectrumState] = useState<SpectrumGameState | null>(null);

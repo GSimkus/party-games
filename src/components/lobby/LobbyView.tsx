@@ -29,6 +29,7 @@ import { SketchMode } from '../../types/sketch';
 import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
 import { localBotService, LocalBotState } from '../../services/localBotService';
+import { APP_PROTOCOL, BRAND } from '../../config/brand';
 
 const AVATARS = ['🧠', '🦊', '🐯', '🐙', '🚀', '💎', '🍕', '🍄', '🦄', '⚡', '🦉', '🎨'];
 const COLORS = ['#3f7e7d', '#2b5b6c', '#d9a441', '#c96a42', '#c83e2b', '#7ea172', '#5c3d28'];
@@ -128,9 +129,9 @@ export const LobbyView: React.FC = () => {
   } = useNetwork();
 
   // Local form states
-  const [name, setName] = useState<string>(() => localStorage.getItem('bw_name') || '');
-  const [avatar, setAvatar] = useState<string>(() => localStorage.getItem('bw_avatar') || '🧠');
-  const [color, setColor] = useState<string>(() => localStorage.getItem('bw_color') || '#3f7e7d');
+  const [name, setName] = useState<string>(() => localStorage.getItem(APP_PROTOCOL.storageKeys.playerName) || '');
+  const [avatar, setAvatar] = useState<string>(() => localStorage.getItem(APP_PROTOCOL.storageKeys.playerAvatar) || '🧠');
+  const [color, setColor] = useState<string>(() => localStorage.getItem(APP_PROTOCOL.storageKeys.playerColor) || '#3f7e7d');
   const [role, setRole] = useState<PlayerRole>('player');
   const [team] = useState<TeamId>('white');
   const [inputRoomCode, setInputRoomCode] = useState<string>('');
@@ -154,9 +155,9 @@ export const LobbyView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (name) localStorage.setItem('bw_name', name);
-    localStorage.setItem('bw_avatar', avatar);
-    localStorage.setItem('bw_color', color);
+    if (name) localStorage.setItem(APP_PROTOCOL.storageKeys.playerName, name);
+    localStorage.setItem(APP_PROTOCOL.storageKeys.playerAvatar, avatar);
+    localStorage.setItem(APP_PROTOCOL.storageKeys.playerColor, color);
   }, [name, avatar, color]);
 
   useEffect(() => {
@@ -218,25 +219,25 @@ export const LobbyView: React.FC = () => {
           {/* Index tab above card */}
           <div className="inline-flex items-center gap-2 bg-[#e3d8c1] text-[#1f2022] border-2 border-[#1f2022] border-b-0 rounded-t-md px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-widest ml-4 relative z-10 -mb-[2px]">
             <Gauge className="w-3 h-3 text-[#c96a42]" strokeWidth={2.5} />
-            <span>Party Game Suite</span>
+            <span>{BRAND.suiteLabel}</span>
           </div>
 
           <div className="card-print-lg bg-[#faf6ec] p-6 md:p-8 rounded-tl-md">
             {/* Logo & Nameplate */}
             <div className="flex flex-col items-center mb-6 pb-4 border-b-2 border-dashed border-[#c9bfa9] text-center">
               <div className="flex items-center gap-2.5 mb-2">
-                <span className="w-9 h-9 rounded-full bg-[#3f7e7d] border-2 border-[#1f2022] shadow-[2px_2px_0_#1f2022] flex items-center justify-center">
+                <span className="w-9 h-9 rounded-full bg-[#3f7e7d] border-2 border-[#1f2022] shadow-[2px_2px_0_#1f2022] flex items-center justify-center shrink-0">
                   <Gauge className="w-5 h-5 text-[#faf6ec]" strokeWidth={2.4} />
                 </span>
-                <h1 className="font-display text-5xl font-extrabold leading-none tracking-wider text-[#1f2022]">
-                  BRAINWAVE
+                <h1 className="font-display text-4xl sm:text-5xl font-extrabold leading-none tracking-wider text-[#1f2022] whitespace-nowrap">
+                  {BRAND.wordmark}
                 </h1>
-                <span className="w-9 h-9 rounded-full bg-[#c83e2b] border-2 border-[#1f2022] shadow-[2px_2px_0_#1f2022] flex items-center justify-center">
+                <span className="w-9 h-9 rounded-full bg-[#c83e2b] border-2 border-[#1f2022] shadow-[2px_2px_0_#1f2022] flex items-center justify-center shrink-0">
                   <Radio className="w-5 h-5 text-[#faf6ec]" strokeWidth={2.4} />
                 </span>
               </div>
               <p className="font-mono text-[11px] uppercase tracking-widest text-[#5b564b] font-medium">
-                Spectrum &bull; Cipher &bull; Sketch &bull; P2P Tabletop
+                {BRAND.tagline}
               </p>
             </div>
 
@@ -398,7 +399,7 @@ export const LobbyView: React.FC = () => {
           <div className="flex items-stretch gap-2.5 flex-wrap">
             <div className="card-print bg-[#faf6ec] px-5 py-2 flex items-center gap-2.5">
               <span className="font-display text-3xl md:text-4xl font-extrabold leading-none tracking-wider text-[#1f2022]">
-                BRAINWAVE
+                {BRAND.wordmark}
               </span>
             </div>
 

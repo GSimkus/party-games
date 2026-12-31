@@ -1,5 +1,6 @@
 import Peer, { DataConnection } from 'peerjs';
 import { NetworkEnvelope, PlayerProfile } from '../types/network';
+import { APP_PROTOCOL } from '../config/brand';
 
 export const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -19,7 +20,7 @@ export function generateRoomCode(): string {
 }
 
 export function formatPeerRoomId(roomCode: string): string {
-  return `brainwave-${roomCode.trim().toLowerCase()}`;
+  return `${APP_PROTOCOL.peerRoomPrefix}${roomCode.trim().toLowerCase()}`;
 }
 
 export type NetworkEventCallback = (envelope: NetworkEnvelope) => void;

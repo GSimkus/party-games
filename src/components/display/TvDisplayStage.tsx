@@ -6,6 +6,7 @@ import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
 import { SketchCanvas } from '../../games/sketch/SketchCanvas';
 import { getCurrentStepKind, getLastDrawingEntry } from '../../games/sketch/sketchLogic';
+import { BRAND } from '../../config/brand';
 import type { CipherTheme } from '../../App';
 
 interface TvDisplayStageProps {
@@ -66,7 +67,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
           )}
           <div>
             <h1 className="font-display text-3xl font-extrabold leading-none tracking-wider flex items-center gap-2">
-              BRAINWAVE
+              {BRAND.wordmark}
               <span className="stamp-badge text-[10px] bg-[#1f2022] text-[#faf6ec] px-2 py-0.5">
                 TV STAGE
               </span>
