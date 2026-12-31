@@ -153,7 +153,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
 
   const handleChaosFillMissingGuesses = async () => {
     if (!currentTurn) return;
-    if (!currentTurn.interceptGuess) {
+    if (roundNumber > 1 && !currentTurn.interceptGuess) {
       const r = await botService.generateCipherInterceptGuess('chaos', currentTurn.clues, {});
       dispatchCipherAction({ type: 'SUBMIT_INTERCEPT_GUESS', guess: r.guess });
     }
@@ -437,8 +437,8 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                   </div>
                 </div>
 
-                {/* Guess Entry */}
-                {!isEncryptor && !myGuessAlreadyLocked && (
+                {/* Guess Entry (Round 1 skips interception — only active team decrypts) */}
+                {!isEncryptor && !myGuessAlreadyLocked && (isMyTeamTurn || roundNumber > 1) && (
                   <div className="w-full max-w-md flex flex-col items-center gap-4 pt-3 border-t border-dashed border-current/25">
                     <h4 className="font-display text-2xl font-extrabold uppercase tracking-wide flex items-center gap-2">
                       {isMyTeamTurn ? (
@@ -507,6 +507,22 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                   </div>
                 )}
 
+                {!isEncryptor && !isMyTeamTurn && roundNumber === 1 && (
+                  <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2">
+                    <span><strong>Round 1:</strong> No interceptions yet — wait for {activeTeamTurn.toUpperCase()} team to decrypt and log their first clues!</span>
+                    {isHost && !currentTurn.decryptGuess && (
+                      <button
+                        type="button"
+                        onClick={handleChaosFillMissingGuesses}
+                        className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-[11px] inline-flex items-center gap-1.5"
+                      >
+                        <Dices className="w-3.5 h-3.5" />
+                        <span>Chaos-fill decrypt</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {!isEncryptor && myGuessAlreadyLocked && (
                   <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2.5">
                     <span><strong>Guess logged.</strong> Waiting for the other team to submit...</span>
@@ -525,8 +541,12 @@ export const CipherGame: React.FC<CipherGameProps> = ({
 
                 {isEncryptor && (
                   <div className="font-mono text-xs opacity-70 text-center py-2 flex flex-col items-center gap-2.5">
-                    <span>Teammates and opponents are decoding your signal. Stand by...</span>
-                    {isHost && (!currentTurn.interceptGuess || !currentTurn.decryptGuess) && (
+                    <span>
+                      {roundNumber === 1
+                        ? 'Your teammates are decrypting your Round 1 signal (no intercepts yet)...'
+                        : 'Teammates and opponents are decoding your signal. Stand by...'}
+                    </span>
+                    {isHost && ((roundNumber > 1 && !currentTurn.interceptGuess) || !currentTurn.decryptGuess) && (
                       <button
                         type="button"
                         onClick={handleChaosFillMissingGuesses}

@@ -387,8 +387,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
 
-      // Intercept Guess (Opposing Team)
-      if (!currentTurn.interceptGuess) {
+      // Intercept Guess (Opposing Team) — skipped in Round 1 (no clue history yet)
+      if (currentRound > 1 && !currentTurn.interceptGuess) {
         const opposingTeam: TeamId = activeTeamTurn === 'white' ? 'black' : 'white';
         const opposingPlayers = players.filter(
           p => p.team === opposingTeam && (p.role === 'player' || p.isBot) && (p.connected || p.isBot)
@@ -1140,7 +1140,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const updatedTurn = { ...current.currentTurn, clues: cleanedClues };
         const next: CipherGameState = {
           ...current,
-          phase: 'INTERCEPTING',
+          phase: current.roundNumber === 1 ? 'DECRYPTING' : 'INTERCEPTING',
           currentTurn: updatedTurn
         };
         setCipherState(next);
@@ -1149,6 +1149,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       case 'SUBMIT_INTERCEPT_GUESS': {
         if (!current.currentTurn) return;
+        if (current.roundNumber === 1) return; // No interceptions in Round 1
         if (current.phase !== 'INTERCEPTING' && current.phase !== 'DECRYPTING') return;
         if (current.currentTurn.clues.some(c => !c || !c.trim())) return;
         if (current.currentTurn.interceptGuess !== undefined) return;
@@ -1195,8 +1196,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (current.currentTurn.decryptSuccess !== undefined) return;
 
         const updatedTurn = { ...current.currentTurn, decryptGuess: action.guess };
-        if (updatedTurn.interceptGuess) {
-          // Both submitted -> evaluate!
+        if (current.roundNumber === 1 || updatedTurn.interceptGuess) {
+          // Round 1 skips intercept, or both teams submitted -> evaluate!
           const outcome = evaluateTurnOutcome(updatedTurn, current.whiteTeam, current.blackTeam);
           const evaluatedTurn: RoundTurn = {
             ...updatedTurn,
