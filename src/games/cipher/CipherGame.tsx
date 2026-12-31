@@ -127,6 +127,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
   // In Round 2+ parallel mode: immediately allow intercepting opponent clues as soon as they submit!
   const canInterceptParallel =
     !!parallelTurns &&
+    roundNumber > 1 &&
     phase !== 'GAME_OVER' &&
     phase !== 'ROUND_REVEAL' &&
     !!oppTurn &&
@@ -134,7 +135,8 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     oppTurn.interceptSuccess === undefined &&
     oppTurn.interceptGuess === undefined;
 
-  // After intercepting (and game isn't over), allow decoding own team's clues!
+  // Round 1: decrypt immediately once own clues are in (no intercept).
+  // Round 2+: decrypt after intercepting opponent clues (and game isn't over).
   const canDecryptParallel =
     !!parallelTurns &&
     phase !== 'GAME_OVER' &&
@@ -144,7 +146,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
     myTurn.decryptSuccess === undefined &&
     myTurn.decryptGuess === undefined &&
     myTurn.encryptorId !== myId &&
-    (oppTurn?.interceptSuccess !== undefined);
+    (roundNumber === 1 || oppTurn?.interceptSuccess !== undefined);
 
   const canDecryptSequential =
     !parallelTurns &&

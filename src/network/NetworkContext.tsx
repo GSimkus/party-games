@@ -17,8 +17,7 @@ import {
   getEligibleVoters,
   tallyVotes,
   initCipherGameState,
-  initParallelRoundTurns,
-  getNextEncryptorId
+  initParallelRoundTurns
 } from '../games/cipher/cipherLogic';
 import { generateRandomCipherCode } from '../games/cipher/cipherWordList';
 import {
@@ -494,7 +493,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const opposingTeam: TeamId = targetTeam === 'white' ? 'black' : 'white';
 
       // In Round 2+ parallel mode, wait until this team has completed intercepting the opponent's turn
-      if (parallelTurns) {
+      if (parallelTurns && currentRound > 1) {
         const oppTurn = parallelTurns[opposingTeam];
         if (oppTurn.interceptSuccess === undefined) return;
       }
@@ -1349,10 +1348,11 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             break;
           }
 
+          const interceptDone = (t: RoundTurn) => current.roundNumber === 1 || t.interceptSuccess !== undefined;
           const bothDone =
-            nextParallel.white.interceptSuccess !== undefined &&
+            interceptDone(nextParallel.white) &&
             nextParallel.white.decryptSuccess !== undefined &&
-            nextParallel.black.interceptSuccess !== undefined &&
+            interceptDone(nextParallel.black) &&
             nextParallel.black.decryptSuccess !== undefined;
 
           commitCipher({
@@ -1484,10 +1484,11 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             break;
           }
 
+          const interceptDone = (t: RoundTurn) => current.roundNumber === 1 || t.interceptSuccess !== undefined;
           const bothDone =
-            nextParallel.white.interceptSuccess !== undefined &&
+            interceptDone(nextParallel.white) &&
             nextParallel.white.decryptSuccess !== undefined &&
-            nextParallel.black.interceptSuccess !== undefined &&
+            interceptDone(nextParallel.black) &&
             nextParallel.black.decryptSuccess !== undefined;
 
           commitCipher({
@@ -1547,35 +1548,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         break;
       }
       case 'NEXT_CIPHER_ROUND': {
-        // Round 1 White -> Round 1 Black stays sequential (no intercept yet)
-        if (current.roundNumber === 1 && current.activeTeamTurn === 'white') {
-          const nextEncryptor = getNextEncryptorId(
-            hostStateRef.current.players,
-            'black',
-            current.blackTeam.lastEncryptorId
-          );
-          const updatedBlack = { ...current.blackTeam, lastEncryptorId: nextEncryptor };
-          const newTurn: RoundTurn = {
-            team: 'black',
-            encryptorId: nextEncryptor,
-            secretCode: generateRandomCipherCode(),
-            clues: ['', '', ''],
-            cluesSubmitted: false
-          };
-          commitCipher({
-            ...current,
-            phase: 'ENCRYPTING',
-            roundNumber: 1,
-            activeTeamTurn: 'black',
-            blackTeam: updatedBlack,
-            currentTurn: newTurn,
-            parallelTurns: undefined,
-            lastRevealTurns: undefined
-          });
-          break;
-        }
-
-        // Round 2+: Simultaneous parallel turns for BOTH teams!
+        // Simultaneous parallel turns for BOTH teams in every round (Round 1 just skips intercepts)
         const { updatedWhite, updatedBlack, parallelTurns } = initParallelRoundTurns(
           hostStateRef.current.players,
           current.whiteTeam,

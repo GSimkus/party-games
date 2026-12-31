@@ -297,25 +297,20 @@ export function initCipherGameState(players: Player[]): CipherGameState {
   const whiteTeam = initTeamState(whiteKeywords);
   const blackTeam = initTeamState(blackKeywords);
 
-  const initialEncryptor = getNextEncryptorId(players, 'white');
-  whiteTeam.lastEncryptorId = initialEncryptor;
-
-  const secretCode = generateRandomCipherCode();
-
-  const currentTurn: RoundTurn = {
-    team: 'white',
-    encryptorId: initialEncryptor,
-    secretCode,
-    clues: ['', '', '']
-  };
+  const { updatedWhite, updatedBlack, parallelTurns } = initParallelRoundTurns(
+    players,
+    whiteTeam,
+    blackTeam
+  );
 
   return {
     phase: 'ENCRYPTING',
     roundNumber: 1,
     activeTeamTurn: 'white',
-    whiteTeam,
-    blackTeam,
-    currentTurn,
+    whiteTeam: updatedWhite,
+    blackTeam: updatedBlack,
+    currentTurn: parallelTurns.white,
+    parallelTurns,
     history: [],
     winner: null
   };

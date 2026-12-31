@@ -233,7 +233,7 @@ describe('Cipher (Decrypto) Game Logic', () => {
       expect(next).toBe('alice');
     });
 
-    it('initializes cipher state with first White player as encryptor and records lastEncryptorId', () => {
+    it('initializes cipher state with parallel turns for both teams in Round 1', () => {
       const players = [
         createPlayer('alice', 'white'),
         createPlayer('bob', 'white'),
@@ -241,9 +241,10 @@ describe('Cipher (Decrypto) Game Logic', () => {
       ];
 
       const state = initCipherGameState(players);
-      expect(state.currentTurn?.encryptorId).toBe('alice');
+      expect(state.parallelTurns?.white.encryptorId).toBe('alice');
+      expect(state.parallelTurns?.black.encryptorId).toBe('dave');
       expect(state.whiteTeam.lastEncryptorId).toBe('alice');
-      expect(state.blackTeam.lastEncryptorId).toBeUndefined();
+      expect(state.blackTeam.lastEncryptorId).toBe('dave');
     });
 
     it('never assigns a spectator_tv (Living Room TV) as encryptor even when it is players[0]', () => {
