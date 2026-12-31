@@ -3,7 +3,7 @@
 ## 1. Context & Brainstorming
 
 ### Goal
-Implement round-robin clue-giver (Encryptor) rotation within each team for Cipher (Decrypto). Every time a team's turn to transmit arrives, the Encryptor role rotates to the next teammate on that team (human or bot), rather than always defaulting to the first player.
+Implement round-robin clue-giver (Encryptor) rotation within each team for Cipher (Cipher). Every time a team's turn to transmit arrives, the Encryptor role rotates to the next teammate on that team (human or bot), rather than always defaulting to the first player.
 
 ### Constraints & Invariants
 - **Independent Team Rotations**: White and Black teams maintain their own independent rotation sequences.

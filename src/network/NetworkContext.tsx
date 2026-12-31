@@ -91,7 +91,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     blindGuessing: true,
     roundTimerSeconds: 0,
     pointsToWin: 10,
-    sketchMode: 'scribblish_finale'
+    sketchMode: 'pass_and_bluff'
   });
 
   const [geminiApiKey, setGeminiApiKeyState] = useState<string>(() => {
@@ -1092,7 +1092,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } else if (currentSettings.gameId === 'sketch') {
       const initial = initSketchGameState(
         currentPlayers,
-        currentSettings.sketchMode || 'scribblish_finale'
+        currentSettings.sketchMode || 'pass_and_bluff'
       );
       setSketchState(initial);
       setSpectrumState(null);

@@ -21,7 +21,7 @@ Eliminate any remaining Cipher Round 1/2+ bot hang, surface **exact per-team wai
 1. `reduceCipherAction(state, action, players)` is a pure function in `src/games/cipher/cipherLogic.ts` used by both `NetworkContext.tsx` and tests.
 2. `src/games/cipher/__tests__/cipherSimulation.test.ts` simulates full multi-round games for:
    - `[Human, Gemini]` vs `[Gemini, Local]` (the user's exact failing lineup!)
-   - `[Living Room TV, Human, Gemini]` vs `[Gemini, Local]`
+   - `[Spectator Display, Human, Gemini]` vs `[Gemini, Local]`
    - All-bot 4v4 games
    - 2v2 / 3v3 human teams with vote ties + retries
    - Every submission order (White-first, Black-first, simultaneous) and Game-Over short-circuit on intercept

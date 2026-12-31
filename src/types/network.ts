@@ -38,7 +38,7 @@ export interface RoomSettings {
   blindGuessing: boolean; // Spectrum: whether players only see their own needle until reveal
   roundTimerSeconds: number; // 0 = disabled
   pointsToWin: number;
-  sketchMode?: SketchMode; // Sketch: scribblish_finale | scribblish | drawful
+  sketchMode?: SketchMode; // Sketch: pass_and_bluff | pass_the_picture | doodle_lie
 }
 
 export interface NetworkEnvelope<T = unknown> {

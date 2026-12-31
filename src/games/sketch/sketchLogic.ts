@@ -13,18 +13,18 @@ import { areCaptionsTooSimilar } from './fuzzyDedupe';
 
 export function getStepSchedule(mode: SketchMode): SketchStepKind[] {
   switch (mode) {
-    case 'drawful':
+    case 'doodle_lie':
       return ['draw'];
-    case 'scribblish':
+    case 'pass_the_picture':
       return ['draw', 'caption', 'draw'];
-    case 'scribblish_finale':
+    case 'pass_and_bluff':
     default:
       return ['draw', 'caption', 'draw'];
   }
 }
 
 export function hasFinalePhase(mode: SketchMode): boolean {
-  return mode === 'drawful' || mode === 'scribblish_finale';
+  return mode === 'doodle_lie' || mode === 'pass_and_bluff';
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -42,7 +42,7 @@ export function getActiveSketchPlayers(players: Player[]): Player[] {
 
 export function initSketchGameState(
   players: Player[],
-  mode: SketchMode = 'scribblish_finale',
+  mode: SketchMode = 'pass_and_bluff',
   roundNumber = 1,
   existingScores: Record<string, number> = {}
 ): SketchGameState {
@@ -194,7 +194,7 @@ export function isStepComplete(state: SketchGameState): boolean {
 }
 
 /**
- * Builds shuffled voting options for the Drawful Finale:
+ * Builds shuffled voting options for the Doodle-Lie Finale:
  * 1 truth option + submitted bluffs + auto-injected decoys if < 3 total options.
  */
 export function buildVoteOptions(chain: SketchChain, minOptions = 3): VoteOption[] {

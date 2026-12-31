@@ -139,28 +139,28 @@ function simulateFullSketchGame(players: Player[], mode: SketchMode): SketchGame
 describe('Sketch (Pass the Picture & Doodle-Lie) Autonomous Simulation', () => {
   it('completes Pass the Picture with [TV Display, Human, Gemini, Local]', () => {
     const players = [
-      makePlayer('tv-host', { role: 'spectator_tv', isHost: true, name: 'Living Room TV' }),
+      makePlayer('tv-host', { role: 'spectator_tv', isHost: true, name: 'Spectator Display' }),
       makePlayer('human-1', { name: 'Human' }),
       makePlayer('gem-1', { isBot: true, botType: 'gemini', name: 'Gemini Bot' }),
       makePlayer('loc-1', { isBot: true, botType: 'local', name: 'Local Bot' })
     ];
 
-    const finalState = simulateFullSketchGame(players, 'scribblish');
+    const finalState = simulateFullSketchGame(players, 'pass_the_picture');
     expect(finalState.phase).toBe('CHAIN_REVEAL');
     const standings = getPlayerStandings(finalState, players);
     expect(standings).toHaveLength(3);
     expect(standings.some(s => s.player.id === 'tv-host')).toBe(false);
   });
 
-  it('completes Doodle-Lie (drawful) with [TV Display, Human, Gemini, Local]', () => {
+  it('completes Doodle-Lie (doodle_lie) with [TV Display, Human, Gemini, Local]', () => {
     const players = [
-      makePlayer('tv-host', { role: 'spectator_tv', isHost: true, name: 'Living Room TV' }),
+      makePlayer('tv-host', { role: 'spectator_tv', isHost: true, name: 'Spectator Display' }),
       makePlayer('human-1', { name: 'Human' }),
       makePlayer('gem-1', { isBot: true, botType: 'gemini', name: 'Gemini Bot' }),
       makePlayer('loc-1', { isBot: true, botType: 'local', name: 'Local Bot' })
     ];
 
-    const finalState = simulateFullSketchGame(players, 'drawful');
+    const finalState = simulateFullSketchGame(players, 'doodle_lie');
     expect(finalState.phase).toBe('CHAIN_REVEAL');
     expect(finalState.chains).toHaveLength(3);
   });
@@ -171,7 +171,7 @@ describe('Sketch (Pass the Picture & Doodle-Lie) Autonomous Simulation', () => {
       makePlayer('loc-1', { isBot: true, botType: 'local' })
     ];
 
-    const finalState = simulateFullSketchGame(players, 'scribblish');
+    const finalState = simulateFullSketchGame(players, 'pass_the_picture');
     expect(finalState.phase).toBe('CHAIN_REVEAL');
   });
 
@@ -183,7 +183,7 @@ describe('Sketch (Pass the Picture & Doodle-Lie) Autonomous Simulation', () => {
       makePlayer('b4', { isBot: true, botType: 'local' })
     ];
 
-    expect(simulateFullSketchGame(players, 'scribblish').phase).toBe('CHAIN_REVEAL');
-    expect(simulateFullSketchGame(players, 'drawful').phase).toBe('CHAIN_REVEAL');
+    expect(simulateFullSketchGame(players, 'pass_the_picture').phase).toBe('CHAIN_REVEAL');
+    expect(simulateFullSketchGame(players, 'doodle_lie').phase).toBe('CHAIN_REVEAL');
   });
 });

@@ -1,7 +1,7 @@
 # Brainstorm: Boardgame-Inspired UI Redesign
 
 ## Goal
-Replace the generic dark-mode SaaS look (`bg-slate-950`, `indigo-600`, `rounded-3xl`, `backdrop-blur`, default emojis, `Fredoka`/`Plus Jakarta Sans`) with a tactile, authentic **boardgame-inspired visual system** drawing from *Decrypto*, *Wavelength*, and modern digital Euro/party games.
+Replace the generic dark-mode SaaS look (`bg-slate-950`, `indigo-600`, `rounded-3xl`, `backdrop-blur`, default emojis, `Fredoka`/`Plus Jakarta Sans`) with a tactile, authentic **boardgame-inspired visual system** drawing from *Cipher*, *Spectrum*, and modern digital Euro/party games.
 
 ## What Makes the Current UI Look "AI-y"
 1. **Default dark palette:** `slate-950` / `slate-900/90` / `slate-800` + `indigo-600` buttons.
@@ -12,7 +12,7 @@ Replace the generic dark-mode SaaS look (`bg-slate-950`, `indigo-600`, `rounded-
 
 ## Three Candidate Directions (Mockups Pending Review)
 
-### Direction A — Cold War Dossier & Signal Desk (*Decrypto* throughout)
+### Direction A — Cold War Dossier & Signal Desk (*Cipher* throughout)
 - Warm cream/manila cardstock (`#F3EDE0`), deep charcoal ink (`#1F2022`), signal vermilion (`#C83E2B`), muted brass (`#C58B2A`), slate teal (`#2B5B6C`).
 - Hard offset print shadows (`3px 3px 0 #1F2022`), 1.5–2px ink borders, perforated index cards, punched token sockets, rubber-stamped status badges.
 - Fonts: Condensed geometric display (`Barlow Condensed` or `Space Grotesk`) + `IBM Plex Mono`.
@@ -24,8 +24,8 @@ Replace the generic dark-mode SaaS look (`bg-slate-950`, `indigo-600`, `rounded-
 
 ### Direction C — Dual-Identity Suite (*Tabletop Hub + Per-Game Skins*, Recommended)
 - **Lobby / Shared Shell:** Warm matte charcoal-olive tabletop (`#232622`) with two distinct "game box" launch cards and crisp printed index-card player strips.
-- **Spectrum Skin:** Bright mid-century tabletop cream/teal/mustard/coral (*Wavelength* analog dial).
-- **Cipher Skin:** *Decrypto*-inspired retro espionage desk — charcoal/cream/vermilion folders, red-lens accents, typewriter monospace clues, and stamped outcome badges.
+- **Spectrum Skin:** Bright mid-century tabletop cream/teal/mustard/coral (*Spectrum* analog dial).
+- **Cipher Skin:** *Cipher*-inspired retro espionage desk — charcoal/cream/vermilion folders, red-lens accents, typewriter monospace clues, and stamped outcome badges.
 
 ## Constraints & Risks
 - **Mobile-first legibility:** Phone controllers must stay crisp, high-contrast, and thumb-friendly (no heavy textures hurting contrast or touch targets).

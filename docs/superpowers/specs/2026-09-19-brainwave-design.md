@@ -7,11 +7,11 @@
 ---
 
 ## 1. Executive Summary
-**Brainwave** is a zero-backend, statically hosted multiplayer party game web application running over peer-to-peer WebRTC (via PeerJS and STUN). Designed for group play under the same roof or within the same city, it supports both personal smartphone controllers and an optional "Jackbox-style" TV / Shared Screen display mode.
+**Brainwave** is a zero-backend, statically hosted multiplayer party game web application running over peer-to-peer WebRTC (via PeerJS and STUN). Designed for group play under the same roof or within the same city, it supports both personal smartphone controllers and an optional "shared-TV-style" TV / Shared Screen display mode.
 
 The platform launches with two games:
-1. **Spectrum**: Inspired by *Wavelength* and *Top Ten*, featuring a tactile radial dial, secret target numbers (0–100), clue-giving, simultaneous guessing, and scoring based on accuracy and group consensus (mean and standard deviation).
-2. **Cipher**: Inspired by *Decrypto*, featuring two competing teams, 4 secret keywords, 3-digit encryption codes, public clue transmission, opponent interceptions, and miscommunication tokens.
+1. **Spectrum**: Inspired by *Spectrum* and *numbered-scale*, featuring a tactile radial dial, secret target numbers (0–100), clue-giving, simultaneous guessing, and scoring based on accuracy and group consensus (mean and standard deviation).
+2. **Cipher**: Inspired by *Cipher*, featuring two competing teams, 4 secret keywords, 3-digit encryption codes, public clue transmission, opponent interceptions, and miscommunication tokens.
 
 ---
 
@@ -31,7 +31,7 @@ The platform launches with two games:
   - Responsive, touch-friendly UI.
   - Displays confidential private data (e.g., Clue-Giver's secret target number in Spectrum; a team's 4 secret keywords in Cipher).
   - Dial controls, clue input fields, and guessing buttons.
-- **TV / Shared Screen Display Mode (Jackbox Style)**:
+- **TV / Shared Screen Display Mode (shared-TV Style)**:
   - Non-player display client designed for a living room TV, projector, or laptop.
   - Displays room code and large QR code in the lobby.
   - Renders the public game stage: large animated radial dial, spectrum cards, clue banners, player lock-in indicators, countdown timers, and clue journals.
@@ -39,7 +39,7 @@ The platform launches with two games:
 
 ---
 
-## 3. Game 1: Spectrum (Wavelength / Top Ten)
+## 3. Game 1: Spectrum (Spectrum / numbered-scale)
 
 ### 3.1 Mechanics & Flow
 1. **Card & Target Draw**:
@@ -83,7 +83,7 @@ $$\text{Clue-Giver Score} = \text{round}\left(0.7 \times \text{Accuracy} + 0.6 \
 
 ---
 
-## 4. Game 2: Cipher (Decrypto inspired)
+## 4. Game 2: Cipher (Cipher inspired)
 
 ### 4.1 Mechanics & Flow
 1. **Teams & Keywords**:

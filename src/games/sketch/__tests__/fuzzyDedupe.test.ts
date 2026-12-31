@@ -29,7 +29,7 @@ describe('fuzzyDedupe', () => {
   });
 
   it('merges near-identical bluffs into truth or existing bluff in buildVoteOptions', () => {
-    const state = initSketchGameState(makePlayers(), 'drawful');
+    const state = initSketchGameState(makePlayers(), 'doodle_lie');
     const chain = {
       ...state.chains[0],
       originPrompt: 'A shark riding a bicycle',

@@ -1,12 +1,12 @@
-# Implementation Plan: Unified Sketch Engine (*Scribblish* + *Drawful* Finale) & Gemini 4 Presets
+# Implementation Plan: Unified Sketch Engine (*Pass the Picture* + *Doodle-Lie* Finale) & Gemini 4 Presets
 
 ## Approved Decisions
 - **Auto-dealt prompts** from curated deck (player-submitted prompts deferred to v2).
 - **Canvas tools:** 3 pen sizes, 7 boardgame-ink colors, **Eraser**, **Undo**, and **Clear**.
 - **Modes on one engine:**
-  - `scribblish_finale` (default): `auto PROMPT → DRAW → CAPTION → DRAW → BLUFF → VOTE → CHAIN REVEAL`
-  - `scribblish`: `auto PROMPT → DRAW → CAPTION → DRAW → CHAIN REVEAL`
-  - `drawful`: `auto PROMPT → DRAW → BLUFF → VOTE → REVEAL`
+  - `pass_and_bluff` (default): `auto PROMPT → DRAW → CAPTION → DRAW → BLUFF → VOTE → CHAIN REVEAL`
+  - `pass_the_picture`: `auto PROMPT → DRAW → CAPTION → DRAW → CHAIN REVEAL`
+  - `doodle_lie`: `auto PROMPT → DRAW → BLUFF → VOTE → REVEAL`
 - **Bots:**
   - **Chaos ("Rando"):** Chaotic wiggly strokes + deadpan captions/bluffs.
   - **Local AI (`bge-small`):** Keyword-matched procedural vector doodle library + category-matched decoy bluffs (0 KB extra ML download!).
@@ -18,7 +18,7 @@
 2. `src/types/sketch.ts` — Stroke, ChainEntry, SketchChain, SketchGameState, SketchAction, SketchMode.
 3. `src/games/sketch/sketchPrompts.ts` — Curated drawable compound prompts grouped by category + decoy helper.
 4. `src/games/sketch/doodleLibrary.ts` — Compact procedural vector doodles (`Stroke[]`) for free recognizable Quick, Draw!-style AI sketches (shark, cat, bicycle, rocket, pizza, ghost, house, crown, clock, volcano, tree, robot, fish, sun, car, toaster, umbrella, heart, star, smiley, etc.) with keyword/composite stitching.
-5. `src/games/sketch/sketchLogic.ts` + `src/games/sketch/__tests__/sketchLogic.test.ts` — Collision-free shuffled round-robin assignment, mode step sequences, state transitions, small-room auto-decoys, Drawful scoring.
+5. `src/games/sketch/sketchLogic.ts` + `src/games/sketch/__tests__/sketchLogic.test.ts` — Collision-free shuffled round-robin assignment, mode step sequences, state transitions, small-room auto-decoys, Doodle-Lie scoring.
 6. `src/games/sketch/SketchCanvas.tsx` — DPR-scaled HTML5 canvas with normalized `0..1` strokes, pen sizes, ink palette, Eraser, Undo, Clear, WebP export helper, and animated stroke-by-stroke replay.
 7. `src/services/sketchBotService.ts` — Chaos, Local/Decoy + procedural doodle stitching, and Gemini 4 Vision + stroke-JSON drawing with timeout & safe fallback.
 8. `src/types/network.ts` (`GameId = 'spectrum' | 'cipher' | 'sketch'`), `src/network/NetworkContext.tsx` (state machine + bot coordinator).

@@ -9,7 +9,7 @@
 2. **Cipher Bot Hanging Fix & Multi-Bot Disagreement / Free-Tier RPM Safety**:
    - Add full bot capability to Cipher for both **Gemini Bot** and **Chaos Bot ("Rando")**:
      - Bot as Encryptor: Composes 3 associative clues matching their secret code and keywords.
-     - Bot as Decryptor: Matches clues to team's 4 keywords to guess the 3-digit code.
+     - Bot as Cipherr: Matches clues to team's 4 keywords to guess the 3-digit code.
      - Bot as Interceptor: Uses historical round clue associations to guess the opposing team's code.
    - **Multi-Bot Disagreement & RPM Protection**:
      - Gemini free tier limits RPM to 15. Having multiple bots on a team call the LLM simultaneously wastes RPM and creates uncoordinated race conditions.
@@ -48,7 +48,7 @@
    - Each clue input field explicitly shows the digit, the target keyword name, and placeholder `Give a clue for "<keyword>"...`.
 2. **Cipher Bot Automation & RPM Safety**:
    - When a bot is encryptor, it generates and submits 3 clues after a realistic delay (1.5–2.5s).
-   - When a bot is interceptor or decryptor (and no human guesser on that team is required), exactly one Lead Bot on that team generates and submits a 3-digit guess after 1.5–3s.
+   - When a bot is interceptor or Cipherr (and no human guesser on that team is required), exactly one Lead Bot on that team generates and submits a 3-digit guess after 1.5–3s.
    - Strictly 1 API call per team turn to protect free-tier 15 RPM limit.
    - The game never hangs on bot turns.
    - Works with Gemini API (when configured) and Chaos Bot (when no API key or Chaos bot selected).

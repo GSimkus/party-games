@@ -4,7 +4,7 @@
 - **Direction:** Dual-identity combo:
   - **Lobby Hub (`C`)**: Matte olive-charcoal tabletop (`#262925`) with cream printed nameplates, stamped room ticket, QR square, physical **SPECTRUM** & **CIPHER** game-box cards, and player token strip.
   - **Spectrum (`B`)**: Deep billiard-green felt (`#1E3A34`), cream/walnut molded analog radial dial, split pole + clue card, wooden disc/pawn statuses, terracotta/mustard accents.
-  - **Cipher (`A`)**: *Decrypto*-inspired **Manila Dossier** default (`#F3EDE0` cardstock, ink borders, hard offset print shadows, folder tabs, perforated `01`–`04` keyword slots, tilted clue slips, punched token sockets, rubber-stamped log badges), plus a persisted **Manila Dossier / Dark Espionage** toggle (`localStorage: bw_cipher_theme`).
+  - **Cipher (`A`)**: *Cipher*-inspired **Manila Dossier** default (`#F3EDE0` cardstock, ink borders, hard offset print shadows, folder tabs, perforated `01`–`04` keyword slots, tilted clue slips, punched token sockets, rubber-stamped log badges), plus a persisted **Manila Dossier / Dark Espionage** toggle (`localStorage: bw_cipher_theme`).
 - **Icons:** Replace all UI chrome emojis with `lucide-react` icons and bespoke inline SVG game-box artwork. Keep selectable player avatars fun/clean.
 - **Fonts:** `Barlow Condensed` (display), `IBM Plex Sans` (body), `IBM Plex Mono` (codes, numbers, clue slips, logs, stamps).
 

@@ -7,13 +7,13 @@ export interface SketchStroke {
   isEraser?: boolean;
 }
 
-export type SketchMode = 'scribblish_finale' | 'scribblish' | 'drawful';
+export type SketchMode = 'pass_and_bluff' | 'pass_the_picture' | 'doodle_lie';
 
 export type SketchPhase =
   | 'STEP_ACTIVE'   // Players simultaneously draw or caption their assigned chain
-  | 'FINALE_BLUFF'  // Drawful finale: players submit fake captions for current finale chain
-  | 'FINALE_VOTE'   // Drawful finale: players vote for the original prompt
-  | 'FINALE_REVEAL' // Drawful finale: reveal bluffs, votes, truth, and points
+  | 'FINALE_BLUFF'  // Doodle-Lie finale: players submit fake captions for current finale chain
+  | 'FINALE_VOTE'   // Doodle-Lie finale: players vote for the original prompt
+  | 'FINALE_REVEAL' // Doodle-Lie finale: reveal bluffs, votes, truth, and points
   | 'CHAIN_REVEAL'; // End-of-game reveal: browse every full chain step by step
 
 export type SketchStepKind = 'draw' | 'caption';

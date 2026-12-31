@@ -198,7 +198,7 @@ export const LobbyView: React.FC = () => {
 
   const handleCreateWithRole = async (targetRole: PlayerRole) => {
     const finalName =
-      targetRole === 'spectator_tv' ? 'Living Room TV' : name.trim() || 'Host';
+      targetRole === 'spectator_tv' ? 'Spectator Display' : name.trim() || 'Host';
     const code = inputRoomCode.trim() || generateRoomCode();
 
     await createRoom(code, {
@@ -694,15 +694,15 @@ export const LobbyView: React.FC = () => {
                   <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[#1f2022]">
                     <span>Mode:</span>
                     <select
-                      value={roomSettings.sketchMode || 'scribblish_finale'}
+                      value={roomSettings.sketchMode || 'pass_and_bluff'}
                       onChange={(e) =>
                         updateSettings({ sketchMode: e.target.value as SketchMode })
                       }
                       className="input-print px-2 py-1 text-xs font-bold"
                     >
-                      <option value="scribblish_finale">Pass the Picture + Doodle-Lie</option>
-                      <option value="scribblish">Pass the Picture (Classic)</option>
-                      <option value="drawful">Doodle-Lie (Quick Play)</option>
+                      <option value="pass_and_bluff">Pass the Picture + Doodle-Lie</option>
+                      <option value="pass_the_picture">Pass the Picture (Classic)</option>
+                      <option value="doodle_lie">Doodle-Lie (Quick Play)</option>
                     </select>
                   </label>
                 )}

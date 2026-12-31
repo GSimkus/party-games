@@ -4,9 +4,9 @@
 1. **Bug: Chaos Bot always rolling 50**:
    - *Root cause*: In `NetworkContext.tsx`, the bot auto-lock effect dispatched `LOCK_IN_GUESS` without passing `guess: guessResult.guess`. In the reducer, `action.guess` was undefined, falling back to `current.guesses[bot.id]?.guess ?? 50`, resulting in a permanent 50.
    - *Fix*: Update `SpectrumAction` for `LOCK_IN_GUESS` to accept `guess?: number`, use `action.guess ?? existingGuess ?? 50`, and improve `generateChaosGuess()` to produce a wide, natural random spread across $[5, 95]$.
-2. **Card Deck Overhaul (Wavelength Style)**:
+2. **Card Deck Overhaul (Spectrum Style)**:
    - *Issue*: Current prompts are overly wordy or orthogonal (e.g., "Looks illegal, is legal", "Easy to learn vs Hard to master", "Ugly cute vs Majestic").
-   - *Fix*: Overhaul `DEFAULT_SPECTRUM_CARDS` with concise, punchy spectrum pairs true to *Wavelength*:
+   - *Fix*: Overhaul `DEFAULT_SPECTRUM_CARDS` with concise, punchy spectrum pairs true to *Spectrum*:
      - Simple direct opposites: "Legal" vs "Illegal", "Forgivable" vs "Unforgivable", "Soft" vs "Hard", "Cheap" vs "Expensive", "Quiet" vs "Loud", "Trashy" vs "Classy".
      - Non-antonym spectrums & cultural continuums: "Blue" vs "Green", "Kid food" vs "Adult food", "Old-fashioned" vs "Futuristic", "Cat person" vs "Dog person", "Science" vs "Magic", "Snack" vs "Meal", "Geek" vs "Jock", "Comedy" vs "Drama".
 3. **Bug: Return to Lobby does not return to lobby**:

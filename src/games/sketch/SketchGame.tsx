@@ -34,9 +34,9 @@ import {
 } from './sketchLogic';
 
 const MODE_LABELS: Record<SketchMode, string> = {
-  scribblish_finale: 'Pass the Picture + Doodle-Lie',
-  scribblish: 'Pass the Picture (Classic)',
-  drawful: 'Doodle-Lie (Quick Play)'
+  pass_and_bluff: 'Pass the Picture + Doodle-Lie',
+  pass_the_picture: 'Pass the Picture (Classic)',
+  doodle_lie: 'Doodle-Lie (Quick Play)'
 };
 
 export const SketchGame: React.FC = () => {
@@ -311,7 +311,7 @@ export const SketchGame: React.FC = () => {
 
   // ==================== PHASE: FINALE_BLUFF (Guess in Pass the Picture, Bluff in Doodle-Lie) ====================
   if (sketchState.phase === 'FINALE_BLUFF' && activeChain) {
-    const isBluffMode = sketchState.mode === 'drawful';
+    const isBluffMode = sketchState.mode === 'doodle_lie';
     const lastDraw = getLastDrawingEntry(activeChain);
     const artistId = getFinaleArtistId(activeChain);
     const originAuthorId = sketchState.stepSchedule.length > 1 ? activeChain.entries[0]?.authorId : undefined;
@@ -531,7 +531,7 @@ export const SketchGame: React.FC = () => {
                 </div>
                 {isOwnBluff && (
                   <span className="font-mono text-[9px] uppercase tracking-wider block mt-1">
-                    {sketchState.mode === 'drawful' ? 'Your bluff' : 'Your guess'}
+                    {sketchState.mode === 'doodle_lie' ? 'Your bluff' : 'Your guess'}
                   </span>
                 )}
               </button>
@@ -658,7 +658,7 @@ export const SketchGame: React.FC = () => {
                         : 'TRUE PROMPT'
                       : opt.isDecoy
                       ? 'HOUSE DECOY'
-                      : `${sketchState.mode === 'drawful' ? 'BLUFF' : 'GUESS'} BY ${allBluffNames || 'PLAYER'}`}
+                      : `${sketchState.mode === 'doodle_lie' ? 'BLUFF' : 'GUESS'} BY ${allBluffNames || 'PLAYER'}`}
                   </span>
                 </div>
                 <p className="font-display text-2xl font-bold uppercase text-[#1f2022] leading-tight">
@@ -755,9 +755,9 @@ export const SketchGame: React.FC = () => {
               className="input-print px-2.5 py-1.5 font-mono text-xs font-bold"
               aria-label="Sketch mode"
             >
-              <option value="scribblish_finale">Pass the Picture + Doodle-Lie</option>
-              <option value="scribblish">Pass the Picture (Classic)</option>
-              <option value="drawful">Doodle-Lie (Quick Play)</option>
+              <option value="pass_and_bluff">Pass the Picture + Doodle-Lie</option>
+              <option value="pass_the_picture">Pass the Picture (Classic)</option>
+              <option value="doodle_lie">Doodle-Lie (Quick Play)</option>
             </select>
             <button
               type="button"

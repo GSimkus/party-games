@@ -25,14 +25,14 @@ function makePlayers(count: number): Player[] {
 
 describe('sketchLogic', () => {
   it('defines expected step schedules for all three modes', () => {
-    expect(getStepSchedule('scribblish_finale')).toEqual(['draw', 'caption', 'draw']);
-    expect(getStepSchedule('scribblish')).toEqual(['draw', 'caption', 'draw']);
-    expect(getStepSchedule('drawful')).toEqual(['draw']);
+    expect(getStepSchedule('pass_and_bluff')).toEqual(['draw', 'caption', 'draw']);
+    expect(getStepSchedule('pass_the_picture')).toEqual(['draw', 'caption', 'draw']);
+    expect(getStepSchedule('doodle_lie')).toEqual(['draw']);
   });
 
   it('produces collision-free derangement across steps for N=2,3,4,5', () => {
     for (const n of [2, 3, 4, 5]) {
-      const state = initSketchGameState(makePlayers(n), 'scribblish_finale');
+      const state = initSketchGameState(makePlayers(n), 'pass_and_bluff');
       expect(state.chains).toHaveLength(n);
       for (let step = 0; step < state.stepSchedule.length; step++) {
         const seenChains = new Set<number>();
@@ -53,9 +53,9 @@ describe('sketchLogic', () => {
     }
   });
 
-  it('runs scribblish mode straight to CHAIN_REVEAL without finale bluff/vote', () => {
+  it('runs pass_the_picture mode straight to CHAIN_REVEAL without finale bluff/vote', () => {
     const players = makePlayers(3);
-    let state = initSketchGameState(players, 'scribblish');
+    let state = initSketchGameState(players, 'pass_the_picture');
     expect(state.phase).toBe('STEP_ACTIVE');
 
     // Step 0: draw
@@ -94,9 +94,9 @@ describe('sketchLogic', () => {
     expect(state.chains[0].entries).toHaveLength(4); // prompt + draw + caption + draw
   });
 
-  it('runs drawful mode with small-room decoy injection and scores truth/bluff/artist properly', () => {
+  it('runs doodle_lie mode with small-room decoy injection and scores truth/bluff/artist properly', () => {
     const players = makePlayers(3);
-    let state = initSketchGameState(players, 'drawful');
+    let state = initSketchGameState(players, 'doodle_lie');
     expect(state.stepSchedule).toEqual(['draw']);
 
     // Everyone draws
@@ -155,7 +155,7 @@ describe('sketchLogic', () => {
   });
 
   it('injects decoy options when fewer than 3 options exist', () => {
-    const state = initSketchGameState(makePlayers(2), 'drawful');
+    const state = initSketchGameState(makePlayers(2), 'doodle_lie');
     const chain = {
       ...state.chains[0],
       bluffs: {}
@@ -168,7 +168,7 @@ describe('sketchLogic', () => {
 
   it('excludes Step 0 author from guessing their own prompt in Pass the Picture finale (N=3 and N=2)', () => {
     const players3 = makePlayers(3);
-    let state3 = initSketchGameState(players3, 'scribblish_finale');
+    let state3 = initSketchGameState(players3, 'pass_and_bluff');
     // Step 0 draw
     for (const p of players3) {
       const chain = getAssignedChain(state3, p.id)!;
@@ -192,7 +192,7 @@ describe('sketchLogic', () => {
 
     // For N=2, Step 0 author and Step 2 artist leave 0 fresh guessers -> jumps cleanly to FINALE_VOTE with decoys
     const players2 = makePlayers(2);
-    let state2 = initSketchGameState(players2, 'scribblish_finale');
+    let state2 = initSketchGameState(players2, 'pass_and_bluff');
     for (const p of players2) {
       const chain = getAssignedChain(state2, p.id)!;
       state2 = applySketchAction(state2, { type: 'SUBMIT_DRAWING', chainId: chain.id, playerId: p.id, strokes: [] }, players2);
@@ -214,7 +214,7 @@ describe('sketchLogic', () => {
 
   it('handles duplicate drawing submissions idempotently', () => {
     const players = makePlayers(2);
-    let state = initSketchGameState(players, 'drawful');
+    let state = initSketchGameState(players, 'doodle_lie');
     const chain = getAssignedChain(state, players[0].id)!;
     state = applySketchAction(
       state,

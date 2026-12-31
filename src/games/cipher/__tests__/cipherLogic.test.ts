@@ -14,7 +14,7 @@ import {
 import { RoundTurn } from '../../../types/cipher';
 import { Player } from '../../../types/network';
 
-describe('Cipher (Decrypto) Game Logic', () => {
+describe('Cipher Game Logic', () => {
   it('correctly records clues in the team clue history', () => {
     const whiteState = initTeamState(['APPLE', 'MOON', 'RIVER', 'BICYCLE']);
     const blackState = initTeamState(['FIRE', 'COFFEE', 'CLOCK', 'MOUNTAIN']);
@@ -247,10 +247,10 @@ describe('Cipher (Decrypto) Game Logic', () => {
       expect(state.blackTeam.lastEncryptorId).toBe('dave');
     });
 
-    it('never assigns a spectator_tv (Living Room TV) as encryptor even when it is players[0]', () => {
+    it('never assigns a spectator_tv (Spectator Display) as encryptor even when it is players[0]', () => {
       const tv: Player = {
         id: 'tv-1',
-        name: 'Living Room TV',
+        name: 'Spectator Display',
         avatar: '📺',
         color: '#000',
         role: 'spectator_tv',
@@ -268,7 +268,7 @@ describe('Cipher (Decrypto) Game Logic', () => {
     it('falls back to another playable player rather than spectator_tv when a team is empty', () => {
       const tv: Player = {
         id: 'tv-1',
-        name: 'Living Room TV',
+        name: 'Spectator Display',
         avatar: '📺',
         color: '#000',
         role: 'spectator_tv',

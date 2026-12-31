@@ -60,7 +60,7 @@ Improve Cipher's encoder/decoder ergonomics, fix the bot intercept hang, clarify
 - Add pure helper functions in `cipherLogic.ts`:
   - `initParallelRoundTurns(players, whiteTeam, blackTeam)`: creates fresh `RoundTurn` entries for both teams with rotated `encryptorId`s.
   - `evaluateInterceptOnly(turn, whiteState, blackState)`: checks intercept success immediately when an opponent submits on Round 2+, updates `interceptionTokens` idempotently, and checks for immediate `GAME_OVER`.
-  - `evaluateDecryptOnly(turn, whiteState, blackState)`: checks decrypt success and updates `miscommunicationTokens` + deduplicated `clueHistory`, then checks for `GAME_OVER`.
+  - `evaluateCiphernly(turn, whiteState, blackState)`: checks decrypt success and updates `miscommunicationTokens` + deduplicated `clueHistory`, then checks for `GAME_OVER`.
 - Add unit tests in `src/games/cipher/__tests__/cipherLogic.test.ts` covering:
   - Non-target keyword selection logic.
   - Simultaneous turn submission order (Team A submits first → Team B intercepts → Game Over short-circuit vs. continue to decrypt).

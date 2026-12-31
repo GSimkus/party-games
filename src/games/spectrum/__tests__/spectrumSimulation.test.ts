@@ -22,9 +22,9 @@ function makePlayer(id: string, opts: Partial<Player> = {}): Player {
 }
 
 describe('Spectrum Autonomous Simulation', () => {
-  it('never picks Living Room TV (spectator_tv) as clue-giver and plays 6 rounds cleanly', () => {
+  it('never picks Spectator Display (spectator_tv) as clue-giver and plays 6 rounds cleanly', () => {
     const players = [
-      makePlayer('tv-host', { role: 'spectator_tv', isHost: true, name: 'Living Room TV' }),
+      makePlayer('tv-host', { role: 'spectator_tv', isHost: true, name: 'Spectator Display' }),
       makePlayer('human-1', { name: 'Human' }),
       makePlayer('gem-1', { isBot: true, botType: 'gemini', name: 'Gemini Bot' }),
       makePlayer('loc-1', { isBot: true, botType: 'local', name: 'Local Bot' })

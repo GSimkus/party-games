@@ -181,9 +181,9 @@ describe('Cipher Autonomous Full-Game Simulation', () => {
     expect(state.winner).toBeTruthy();
   });
 
-  it('never assigns Living Room TV (spectator_tv) as encryptor or voter in [TV, Human, Gemini] vs [Gemini, Local]', () => {
+  it('never assigns Spectator Display (spectator_tv) as encryptor or voter in [TV, Human, Gemini] vs [Gemini, Local]', () => {
     const players: Player[] = [
-      makePlayer('tv-host', 'white', { role: 'spectator_tv', isHost: true, name: 'Living Room TV' }),
+      makePlayer('tv-host', 'white', { role: 'spectator_tv', isHost: true, name: 'Spectator Display' }),
       makePlayer('human-1', 'white', { name: 'Human' }),
       makePlayer('gem-w', 'white', { isBot: true, botType: 'gemini', name: 'Gemini W' }),
       makePlayer('gem-b', 'black', { isBot: true, botType: 'gemini', name: 'Gemini B' }),

@@ -1,6 +1,6 @@
 # Implementation Plan: Brainwave WebRTC Party Game Platform
 
-Develop a zero-backend, statically hostable WebRTC party game suite containing two games: **Spectrum** (Wavelength / Top Ten inspired) and **Cipher** (Decrypto inspired), supporting both mobile phone controller play and Jackbox-style TV / Shared Display mode.
+Develop a zero-backend, statically hostable WebRTC party game suite containing two games: **Spectrum** (Spectrum / numbered-scale inspired) and **Cipher** (Cipher inspired), supporting both mobile phone controller play and shared-TV-style TV / Shared Display mode.
 
 ## User Review Required
 
@@ -40,11 +40,11 @@ Develop a zero-backend, statically hostable WebRTC party game suite containing t
 - Game selection toggle (Spectrum vs. Cipher) and Host game controls.
 
 #### [NEW] [src/components/display/TvDisplayStage.tsx](../src/components/display/TvDisplayStage.tsx)
-- Dedicated "Jackbox-style" TV / Shared Screen display mode. Large typography, ambient animations, QR code in corner, public clue displays, and dramatic reveal animations without revealing secret numbers/words.
+- Dedicated "shared-TV-style" TV / Shared Screen display mode. Large typography, ambient animations, QR code in corner, public clue displays, and dramatic reveal animations without revealing secret numbers/words.
 
 ---
 
-### Phase 3: Game 1 — Spectrum (Wavelength / Top Ten)
+### Phase 3: Game 1 — Spectrum (Spectrum / numbered-scale)
 
 #### [NEW] [src/types/spectrum.ts](../src/types/spectrum.ts)
 - State machine types: `LOBBY`, `CLUE_GIVER_THINKING`, `GUESSING`, `REVEAL`, `ROUND_SUMMARY`.
@@ -63,7 +63,7 @@ Develop a zero-backend, statically hostable WebRTC party game suite containing t
 
 ---
 
-### Phase 4: Game 2 — Cipher (Decrypto inspired)
+### Phase 4: Game 2 — Cipher (Cipher inspired)
 
 #### [NEW] [src/types/cipher.ts](../src/types/cipher.ts)
 - Cipher state machine, teams (White vs. Black), 4 keyword slots, 3-digit code permutations, clues, interception and miscommunication token counts.
