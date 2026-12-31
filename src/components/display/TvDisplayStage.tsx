@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Gamepad2, Gauge, LogOut, MessageSquareQuote, Pencil, Radio } from 'lucide-react';
+import { Bot, Check, Cpu, Dices, Gamepad2, Gauge, LogOut, MessageSquareQuote, Pencil, Play, Plus, Radio, Settings, X } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
 import { SketchCanvas } from '../../games/sketch/SketchCanvas';
 import { getCurrentStepKind, getLastDrawingEntry } from '../../games/sketch/sketchLogic';
 import { BRAND } from '../../config/brand';
+import { BotSettingsModal } from '../modals/BotSettingsModal';
+import { AddBotModal } from '../modals/AddBotModal';
+import type { GameId } from '../../types/network';
 import type { CipherTheme } from '../../App';
 
 interface TvDisplayStageProps {
@@ -16,15 +19,30 @@ interface TvDisplayStageProps {
 export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'manila' }) => {
   const {
     roomCode,
+    isHost,
     players,
     roomSettings,
     spectrumState,
     cipherState,
     sketchState,
+    geminiApiKey,
+    setGeminiApiKey,
+    geminiModel,
+    setGeminiModel,
+    geminiCreativeModel,
+    setGeminiCreativeModel,
+    geminiThinkingLevel,
+    setGeminiThinkingLevel,
+    addBot,
+    removeBot,
+    updateSettings,
+    startActiveGame,
     disconnect
   } = useNetwork();
 
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [showBotModal, setShowBotModal] = useState<boolean>(false);
+  const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
 
   useEffect(() => {
     if (roomCode) {
@@ -134,6 +152,16 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                   </span>
                   <span>{p.name}</span>
                   {ready && <Check className="w-4 h-4 text-[#2e6f56]" strokeWidth={3} />}
+                  {isHost && p.isBot && (
+                    <button
+                      type="button"
+                      onClick={() => removeBot(p.id)}
+                      className="ml-0.5 p-0.5 rounded-full hover:bg-[#fceae7] text-[#c83e2b] transition"
+                      title="Remove bot"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -143,11 +171,102 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               </div>
             )}
           </div>
+
+          {/* TV / PC Host Bot & Launch Controls (enables all-bot games & PC-hosted local bots) */}
+          {isHost && (
+            <div className="card-print bg-[#faf6ec] px-4 py-3 flex flex-wrap items-center justify-center gap-2.5 max-w-4xl">
+              <button
+                type="button"
+                onClick={() => addBot('chaos')}
+                className="btn-stamp bg-[#fceae7] text-[#8d2416] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
+                title="Add Chaos Bot (Guess Goblin)"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <Dices className="w-3.5 h-3.5" />
+                <span>Chaos</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBot('local')}
+                className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
+                title="Add Free On-Device Local AI Bot (bge-small)"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <Cpu className="w-3.5 h-3.5" />
+                <span>Local AI</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => (geminiApiKey ? setShowAddBotModal(true) : setShowBotModal(true))}
+                className="btn-stamp bg-[#e5f0f2] text-[#1f3b45] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
+                title="Add Gemini Bot"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <Bot className="w-3.5 h-3.5" />
+                <span>AI Bot</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBotModal(true)}
+                className="btn-stamp bg-[#ede5d4] text-[#1f2022] p-1.5"
+                title="AI & Bot Settings"
+                aria-label="AI and Bot Settings"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+
+              <span className="h-5 border-l border-dashed border-[#b8ae99] mx-0.5 hidden sm:inline" />
+
+              <select
+                value={roomSettings.gameId}
+                onChange={(e) => updateSettings({ gameId: e.target.value as GameId })}
+                className="input-print px-2.5 py-1.5 font-mono text-xs font-bold"
+                aria-label="Select game"
+              >
+                <option value="spectrum">Spectrum</option>
+                <option value="cipher">Cipher</option>
+                <option value="sketch">Pass the Picture</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={startActiveGame}
+                disabled={activePlayers.length === 0 || readyCount < activePlayers.length}
+                className="btn-stamp bg-[#d9a441] text-[#1f2022] px-4 py-1.5 text-sm inline-flex items-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Start</span>
+              </button>
+            </div>
+          )}
         </main>
 
         <footer className="text-center font-mono text-[11px] uppercase tracking-widest text-[#e6dcf0]/70">
           {BRAND.tagline}
         </footer>
+
+        <BotSettingsModal
+          isOpen={showBotModal}
+          onClose={() => setShowBotModal(false)}
+          apiKey={geminiApiKey}
+          onSaveApiKey={setGeminiApiKey}
+          model={geminiModel}
+          onSaveModel={setGeminiModel}
+          creativeModel={geminiCreativeModel}
+          onSaveCreativeModel={setGeminiCreativeModel}
+          thinkingLevel={geminiThinkingLevel}
+          onSaveThinkingLevel={setGeminiThinkingLevel}
+        />
+
+        <AddBotModal
+          isOpen={showAddBotModal}
+          onClose={() => setShowAddBotModal(false)}
+          defaultModel={geminiModel}
+          gameId={roomSettings.gameId}
+          onAddBot={(type, team, model, systemPrompt, name, creativeModel, thinkingLevel) =>
+            addBot(type, team, model, systemPrompt, name, creativeModel, thinkingLevel)
+          }
+        />
       </div>
     );
   }

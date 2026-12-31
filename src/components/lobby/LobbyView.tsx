@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import {
   ArrowLeftRight,
@@ -110,6 +110,7 @@ export const LobbyView: React.FC = () => {
     statusMessage,
     roomCode,
     isHost,
+    canControlLobby,
     localPlayer,
     players,
     roomSettings,
@@ -124,6 +125,7 @@ export const LobbyView: React.FC = () => {
     addBot,
     removeBot,
     setPlayerTeam,
+    passHostTo,
     createRoom,
     joinRoom,
     disconnect,
@@ -150,11 +152,27 @@ export const LobbyView: React.FC = () => {
     return localBotService.subscribe(setLocalBotState);
   }, []);
 
+  const autoJoinAttemptedRef = useRef<boolean>(false);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const codeParam = params.get('room');
     if (codeParam) {
-      setInputRoomCode(codeParam.toUpperCase());
+      const normalized = codeParam.trim().toUpperCase();
+      setInputRoomCode(normalized);
+      if (!autoJoinAttemptedRef.current && !roomCode && status === 'disconnected') {
+        autoJoinAttemptedRef.current = true;
+        joinRoom(normalized, {
+          name: name.trim() || 'Player',
+          avatar,
+          color,
+          role: 'player',
+          team,
+          ready: false
+        }).catch(() => {
+          // Stay on entry screen with room code pre-filled so user can retry
+        });
+      }
     }
   }, []);
 
@@ -326,9 +344,6 @@ export const LobbyView: React.FC = () => {
   const playableCount = playablePlayers.length;
   const readyCount = playablePlayers.filter((p) => p.isBot || !!p.ready).length;
   const allReady = playableCount > 0 && readyCount === playableCount;
-  const hostIsTv = players.some((p) => p.isHost && p.role === 'spectator_tv');
-  const firstController = players.find((p) => !p.isBot && p.role === 'player' && p.connected);
-  const canControlLobby = isHost || (hostIsTv && !!localPlayer && localPlayer.id === firstController?.id);
   const isMyReady = !!localPlayer?.ready;
 
   return (
@@ -588,12 +603,12 @@ export const LobbyView: React.FC = () => {
           <div className="inline-flex items-center gap-2 bg-[#e3d8c1] text-[#1f2022] border-2 border-[#1f2022] border-b-0 rounded-t-md px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-widest ml-4 relative z-10 -mb-[2px]">
             <span>Players in Room ({players.length})</span>
             <span className="opacity-40">&bull;</span>
-            <span>{isHost ? 'You are Host' : 'Host controls launch'}</span>
+            <span>{canControlLobby ? (isHost ? 'You are Host' : 'Room Leader') : 'Host controls launch'}</span>
           </div>
 
           <div className="card-print-lg bg-[#faf6ec] rounded-tl-md p-4 md:p-5 flex flex-col gap-4">
-            {/* Host Toolbar */}
-            {isHost && (
+            {/* Host / Room Leader Toolbar */}
+            {canControlLobby && (
               <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-dashed border-[#c9bfa9]">
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
@@ -676,7 +691,7 @@ export const LobbyView: React.FC = () => {
             )}
 
             {/* Local AI download status indicator */}
-            {isHost && localBotState.status !== 'idle' && players.some(p => p.botType === 'local') && (
+            {canControlLobby && localBotState.status !== 'idle' && players.some(p => p.botType === 'local') && (
               <div
                 className={`px-3 py-1.5 rounded border font-mono text-[11px] flex items-center justify-between gap-2 ${
                   localBotState.status === 'ready'
@@ -792,7 +807,7 @@ export const LobbyView: React.FC = () => {
                       </button>
                     )}
 
-                    {isHost && p.isBot && (
+                    {canControlLobby && p.isBot && (
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
@@ -814,6 +829,17 @@ export const LobbyView: React.FC = () => {
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                    )}
+
+                    {isHost && !isMe && !p.isBot && p.connected && p.role === 'player' && (
+                      <button
+                        type="button"
+                        onClick={() => passHostTo(p.id)}
+                        className="font-mono text-[10px] font-bold px-1.5 py-1 rounded border-[1.5px] border-[#1f2022] bg-[#faf6ec] hover:bg-[#d9a441] inline-flex items-center gap-1 shrink-0 transition"
+                        title={`Pass host role to ${p.name}`}
+                      >
+                        <Crown className="w-3 h-3" />
+                      </button>
                     )}
                   </div>
                 );

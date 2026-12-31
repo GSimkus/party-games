@@ -228,6 +228,12 @@ export class PeerService {
           conn.on('close', () => {
             this.notifyStatus('disconnected', 'Disconnected from host.');
             this.hostConnection = null;
+            this.dispatchEnvelope({
+              type: 'HOST_DISCONNECTED',
+              senderId: hostPeerId,
+              timestamp: Date.now(),
+              payload: { hostPeerId }
+            });
           });
 
           conn.on('error', (err) => {
@@ -244,6 +250,54 @@ export class PeerService {
         });
       } catch (err) {
         this.notifyStatus('error', 'Peer connection failed.');
+        reject(err);
+      }
+    });
+  }
+
+  // Broadcast to remote peers only (used for HOST_HANDOFF before destroying host peer)
+  public broadcastRemoteOnly(envelope: NetworkEnvelope) {
+    if (!this.isHost) return;
+    const serialized = JSON.stringify(envelope);
+    this.connections.forEach((conn) => {
+      if (conn.open) {
+        try {
+          conn.send(serialized);
+        } catch {
+          // Best-effort during pagehide / disconnect
+        }
+      }
+    });
+  }
+
+  // Reclaim the room's PeerJS host ID during host handoff / failover
+  public async promoteToHost(roomCode: string): Promise<string> {
+    this.disconnect();
+    this.isHost = true;
+    this.roomCode = roomCode.toUpperCase();
+    const targetPeerId = formatPeerRoomId(this.roomCode);
+    this.localPlayerId = targetPeerId;
+    this.notifyStatus('connecting', 'Taking over as room host...');
+
+    return new Promise((resolve, reject) => {
+      try {
+        const peer = new Peer(targetPeerId, {
+          config: { iceServers: ICE_SERVERS },
+          debug: 1
+        });
+
+        peer.on('open', (id) => {
+          this.peer = peer;
+          this.notifyStatus('connected', `You are now hosting room ${this.roomCode}!`);
+          this.setupHostListeners();
+          resolve(id);
+        });
+
+        peer.on('error', (err) => {
+          console.error('[PeerService Promote Error]', err);
+          reject(err);
+        });
+      } catch (err) {
         reject(err);
       }
     });

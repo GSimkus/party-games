@@ -31,12 +31,14 @@ import { ThinkingPreference } from '../services/geminiPresets';
 import { localBotService } from '../services/localBotService';
 import { sketchBotService } from '../services/sketchBotService';
 import { APP_PROTOCOL } from '../config/brand';
+import { downgradeOrphanedBots, getCanControlLobby, pickNextHostId } from './handoffLogic';
 
 interface NetworkContextValue {
   status: ConnectionStatus;
   statusMessage: string;
   roomCode: string;
   isHost: boolean;
+  canControlLobby: boolean;
   localPlayer: Player | null;
   players: Player[];
   roomSettings: RoomSettings;
@@ -62,6 +64,7 @@ interface NetworkContextValue {
   ) => void;
   removeBot: (botId: string) => void;
   setPlayerTeam: (playerId: string, team: TeamId) => void;
+  passHostTo: (targetPlayerId: string) => void;
   createRoom: (code: string, profile: PlayerProfile, settings?: Partial<RoomSettings>) => Promise<string>;
   joinRoom: (code: string, profile: PlayerProfile) => Promise<void>;
   disconnect: () => void;
@@ -133,6 +136,31 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [spectrumState, setSpectrumState] = useState<SpectrumGameState | null>(null);
   const [cipherState, setCipherState] = useState<CipherGameState | null>(null);
   const [sketchState, setSketchState] = useState<SketchGameState | null>(null);
+
+  const handoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const intentionalDisconnectRef = useRef<boolean>(false);
+  const roomCodeRef = useRef<string>('');
+  const localPlayerRef = useRef<Player | null>(null);
+
+  useEffect(() => {
+    roomCodeRef.current = roomCode;
+  }, [roomCode]);
+
+  useEffect(() => {
+    localPlayerRef.current = localPlayer;
+  }, [localPlayer]);
+
+  // Explicit pagehide signal for instant host handoff when closing a tab or navigating away
+  useEffect(() => {
+    const handlePageHide = () => {
+      if (peerService.getIsHost()) {
+        broadcastHandoffIfHost();
+        peerService.disconnect();
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, []);
 
   // Keep references for Host state processing
   const hostStateRef = useRef({
@@ -727,13 +755,18 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (type === 'ROOM_UPDATE') {
       peerService.markRoomUpdateReceived();
-      const data = payload as {
+    const data = payload as {
         players: Player[];
         settings: RoomSettings;
         spectrumState: SpectrumGameState | null;
         cipherState: CipherGameState | null;
         sketchState?: SketchGameState | null;
       };
+      hostStateRef.current.players = data.players;
+      hostStateRef.current.settings = data.settings;
+      hostStateRef.current.spectrum = data.spectrumState;
+      hostStateRef.current.cipher = data.cipherState;
+      hostStateRef.current.sketch = data.sketchState || null;
       setPlayers(data.players);
       setRoomSettings(data.settings);
       setSpectrumState(data.spectrumState);
@@ -742,8 +775,67 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
 
+    // Client: Instant host handoff or graceful disconnect failover
+    if (!peerService.getIsHost() && type === 'HOST_HANDOFF') {
+      const data = payload as {
+        departingHostId: string;
+        nextHostId: string | null;
+        players: Player[];
+        settings: RoomSettings;
+        spectrumState: SpectrumGameState | null;
+        cipherState: CipherGameState | null;
+        sketchState: SketchGameState | null;
+      };
+      if (handoffTimerRef.current) {
+        clearTimeout(handoffTimerRef.current);
+        handoffTimerRef.current = null;
+      }
+      executeHostFailover(
+        data.departingHostId,
+        data.nextHostId,
+        data.players,
+        data.settings,
+        data.spectrumState,
+        data.cipherState,
+        data.sketchState
+      );
+      return;
+    }
+
+    if (!peerService.getIsHost() && type === 'HOST_DISCONNECTED') {
+      if (intentionalDisconnectRef.current || !roomCodeRef.current) return;
+      if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
+      // 2.5s grace period to avoid flapping on brief Wi-Fi blips
+      handoffTimerRef.current = setTimeout(() => {
+        handoffTimerRef.current = null;
+        const departingHost = hostStateRef.current.players.find((p) => p.isHost);
+        const departingHostId = departingHost?.id || '';
+        const elected = pickNextHostId(hostStateRef.current.players, departingHostId);
+        executeHostFailover(
+          departingHostId,
+          elected,
+          hostStateRef.current.players,
+          hostStateRef.current.settings,
+          hostStateRef.current.spectrum,
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
+        );
+      }, 2500);
+      return;
+    }
+
     // Host-specific message handling
     if (peerService.getIsHost()) {
+      const isAuthorizedController = (senderId: string) => {
+        const hostIsTv = hostStateRef.current.players.some(
+          (p) => p.isHost && p.role === 'spectator_tv'
+        );
+        const firstController = hostStateRef.current.players.find(
+          (p) => !p.isBot && p.role === 'player' && p.connected
+        );
+        return hostIsTv && !!firstController && senderId === firstController.id;
+      };
+
       if (type === 'PEER_CONNECTED') {
         hostBroadcastRoomUpdate(
           hostStateRef.current.players,
@@ -774,9 +866,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
       } else if (type === 'PLAYER_DISCONNECTED') {
         const { playerId } = payload as { playerId: string };
-        const updated = hostStateRef.current.players.map(p =>
+        const marked = hostStateRef.current.players.map(p =>
           p.id === playerId ? { ...p, connected: false } : p
         );
+        const updated = downgradeOrphanedBots(marked, playerId);
         setPlayers(updated);
         hostBroadcastRoomUpdate(
           updated,
@@ -791,12 +884,46 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         processCipherActionOnHost(payload as CipherAction);
       } else if (type === 'SKETCH_ACTION') {
         processSketchActionOnHost(payload as SketchAction);
-      } else if (type === 'UPDATE_SETTINGS') {
-        const hostIsTv = hostStateRef.current.players.some((p) => p.isHost && p.role === 'spectator_tv');
-        const firstController = hostStateRef.current.players.find(
-          (p) => !p.isBot && p.role === 'player' && p.connected
+      } else if (type === 'ADD_BOT' && isAuthorizedController(envelope.senderId)) {
+        const bot = payload as Player;
+        if (bot.botType === 'local') {
+          localBotService.ensureLoaded().catch(() => {});
+        }
+        const updated = [...hostStateRef.current.players, bot];
+        setPlayers(updated);
+        hostBroadcastRoomUpdate(
+          updated,
+          hostStateRef.current.settings,
+          hostStateRef.current.spectrum,
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
         );
-        if (hostIsTv && firstController && envelope.senderId === firstController.id) {
+      } else if (type === 'REMOVE_BOT' && isAuthorizedController(envelope.senderId)) {
+        const { botId } = payload as { botId: string };
+        const updated = hostStateRef.current.players.filter((p) => p.id !== botId);
+        setPlayers(updated);
+        hostBroadcastRoomUpdate(
+          updated,
+          hostStateRef.current.settings,
+          hostStateRef.current.spectrum,
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
+        );
+      } else if (type === 'SET_PLAYER_TEAM' && isAuthorizedController(envelope.senderId)) {
+        const { playerId, team } = payload as { playerId: string; team: TeamId };
+        const updated = hostStateRef.current.players.map((p) =>
+          p.id === playerId ? { ...p, team } : p
+        );
+        setPlayers(updated);
+        hostBroadcastRoomUpdate(
+          updated,
+          hostStateRef.current.settings,
+          hostStateRef.current.spectrum,
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
+        );
+      } else if (type === 'UPDATE_SETTINGS') {
+        if (isAuthorizedController(envelope.senderId)) {
           const updated = { ...hostStateRef.current.settings, ...(payload as Partial<RoomSettings>) };
           setRoomSettings(updated);
           hostBroadcastRoomUpdate(
@@ -1177,6 +1304,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
   };
 
+  const canControlLobby = getCanControlLobby(players, localPlayer, isHost);
+
   const addBot = (
     type: BotType,
     team: TeamId = 'white',
@@ -1186,7 +1315,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     creativeModel?: string,
     thinkingLevel?: ThinkingPreference
   ) => {
-    if (!isHost) return;
+    if (!canControlLobby) return;
+    const ownerId = localPlayer?.id || peerService.getLocalPlayerId();
     const botId = `bot-${type}-${Date.now()}`;
     const botModel = model || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
     const cleanModelName = botModel.replace(/^models\//, '').replace(/^gemini-/, '');
@@ -1212,33 +1342,153 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       botModel: type === 'gemini' ? botModel : type === 'local' ? 'bge-small' : undefined,
       botCreativeModel: type === 'gemini' ? creativeModel || undefined : undefined,
       botThinkingLevel: type === 'gemini' ? thinkingLevel || undefined : undefined,
+      ownerId,
       systemPrompt: systemPrompt?.trim() || undefined
     };
 
-    if (type === 'local') {
-      // Lazy-load model and precomputed clue bank in the background on host only
-      localBotService.ensureLoaded().catch(() => {
-        // Fallback handled inside botService
+    if (isHost) {
+      if (type === 'local') {
+        // Lazy-load model and precomputed clue bank in the background on host only
+        localBotService.ensureLoaded().catch(() => {});
+      }
+      const updated = [...hostStateRef.current.players, newBot];
+      setPlayers(updated);
+      hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+    } else {
+      peerService.sendToHost({
+        type: 'ADD_BOT',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: newBot
       });
     }
-
-    const updated = [...players, newBot];
-    setPlayers(updated);
-    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
   };
 
   const removeBot = (botId: string) => {
-    if (!isHost) return;
-    const updated = players.filter(p => p.id !== botId);
-    setPlayers(updated);
-    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+    if (!canControlLobby) return;
+    if (isHost) {
+      const updated = hostStateRef.current.players.filter(p => p.id !== botId);
+      setPlayers(updated);
+      hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+    } else {
+      peerService.sendToHost({
+        type: 'REMOVE_BOT',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: { botId }
+      });
+    }
   };
 
   const setPlayerTeam = (playerId: string, team: TeamId) => {
-    if (!isHost) return;
-    const updated = players.map(p => (p.id === playerId ? { ...p, team } : p));
-    setPlayers(updated);
-    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+    if (!canControlLobby) return;
+    if (isHost) {
+      const updated = hostStateRef.current.players.map(p => (p.id === playerId ? { ...p, team } : p));
+      setPlayers(updated);
+      hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+    } else {
+      peerService.sendToHost({
+        type: 'SET_PLAYER_TEAM',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: { playerId, team }
+      });
+    }
+  };
+
+  const broadcastHandoffIfHost = (preferredHostId?: string) => {
+    if (!peerService.getIsHost()) return;
+    const departingHostId = peerService.getLocalPlayerId();
+    const nextHostId = pickNextHostId(hostStateRef.current.players, departingHostId, preferredHostId);
+    if (!nextHostId) return;
+    peerService.broadcastRemoteOnly({
+      type: 'HOST_HANDOFF',
+      senderId: departingHostId,
+      timestamp: Date.now(),
+      payload: {
+        departingHostId,
+        nextHostId,
+        players: hostStateRef.current.players,
+        settings: hostStateRef.current.settings,
+        spectrumState: hostStateRef.current.spectrum,
+        cipherState: hostStateRef.current.cipher,
+        sketchState: hostStateRef.current.sketch
+      }
+    });
+  };
+
+  const executeHostFailover = async (
+    departingHostId: string,
+    electedHostId: string | null,
+    snapshotPlayers: Player[],
+    snapshotSettings: RoomSettings,
+    snapshotSpectrum: SpectrumGameState | null,
+    snapshotCipher: CipherGameState | null,
+    snapshotSketch: SketchGameState | null
+  ) => {
+    const code = roomCodeRef.current;
+    const myId = peerService.getLocalPlayerId();
+    if (!code || !electedHostId) return;
+
+    if (myId === electedHostId) {
+      try {
+        const newHostPeerId = await peerService.promoteToHost(code);
+        const withoutOldHost = snapshotPlayers
+          .filter((p) => p.id !== departingHostId)
+          .map((p) => (p.id === myId ? { ...p, id: newHostPeerId, isHost: true, connected: true } : { ...p, isHost: false }));
+        const safePlayers = downgradeOrphanedBots(withoutOldHost, departingHostId);
+        const promotedSelf = safePlayers.find((p) => p.id === newHostPeerId) || null;
+
+        setIsHost(true);
+        if (promotedSelf) setLocalPlayer(promotedSelf);
+        setPlayers(safePlayers);
+        setRoomSettings(snapshotSettings);
+        setSpectrumState(snapshotSpectrum);
+        setCipherState(snapshotCipher);
+        setSketchState(snapshotSketch);
+        hostBroadcastRoomUpdate(safePlayers, snapshotSettings, snapshotSpectrum, snapshotCipher, snapshotSketch);
+      } catch (err) {
+        console.warn('Host promotion failed:', err);
+      }
+    } else if (localPlayerRef.current) {
+      // Other surviving clients wait briefly for the new host to claim the room ID, then rejoin
+      setStatusMessage('Reconnecting to new host...');
+      setTimeout(() => {
+        if (intentionalDisconnectRef.current || !localPlayerRef.current) return;
+        const profile: PlayerProfile = {
+          name: localPlayerRef.current.name,
+          avatar: localPlayerRef.current.avatar,
+          color: localPlayerRef.current.color,
+          role: localPlayerRef.current.role,
+          team: localPlayerRef.current.team,
+          ready: localPlayerRef.current.ready
+        };
+        peerService.joinRoom(code, profile).catch(() => {});
+      }, 1500);
+    }
+  };
+
+  const passHostTo = (targetPlayerId: string) => {
+    if (!isHost || !targetPlayerId || targetPlayerId === localPlayer?.id) return;
+    broadcastHandoffIfHost(targetPlayerId);
+    // Demote self to regular client and rejoin the newly promoted host
+    const code = roomCodeRef.current;
+    const me = localPlayerRef.current;
+    if (!code || !me) return;
+    intentionalDisconnectRef.current = true;
+    peerService.disconnect();
+    setIsHost(false);
+    setTimeout(() => {
+      intentionalDisconnectRef.current = false;
+      peerService.joinRoom(code, {
+        name: me.name,
+        avatar: me.avatar,
+        color: me.color,
+        role: me.role,
+        team: me.team,
+        ready: me.ready
+      }).catch(() => {});
+    }, 1200);
   };
 
   const createRoom = async (
@@ -1287,6 +1537,14 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const disconnect = () => {
+    intentionalDisconnectRef.current = true;
+    if (handoffTimerRef.current) {
+      clearTimeout(handoffTimerRef.current);
+      handoffTimerRef.current = null;
+    }
+    if (peerService.getIsHost()) {
+      broadcastHandoffIfHost();
+    }
     peerService.disconnect();
     setStatus('disconnected');
     setStatusMessage('');
@@ -1297,6 +1555,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setSpectrumState(null);
     setCipherState(null);
     setSketchState(null);
+    setTimeout(() => {
+      intentionalDisconnectRef.current = false;
+    }, 300);
   };
 
   const updateSettings = (newSettings: Partial<RoomSettings>) => {
@@ -1399,6 +1660,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         statusMessage,
         roomCode,
         isHost,
+        canControlLobby,
         localPlayer,
         players,
         roomSettings,
@@ -1416,6 +1678,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addBot,
         removeBot,
         setPlayerTeam,
+        passHostTo,
         createRoom,
         joinRoom,
         disconnect,

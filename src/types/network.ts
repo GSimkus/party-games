@@ -25,6 +25,7 @@ export interface Player {
   botModel?: string;
   botCreativeModel?: string;
   botThinkingLevel?: ThinkingPreference;
+  ownerId?: string; // Peer ID of the device that added/owns this bot (drives BYOK Gemini calls)
   systemPrompt?: string;
 }
 
