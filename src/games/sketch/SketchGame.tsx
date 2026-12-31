@@ -306,19 +306,23 @@ export const SketchGame: React.FC = () => {
     );
   }
 
-  // ==================== PHASE: FINALE_BLUFF ====================
+  // ==================== PHASE: FINALE_BLUFF (Guess in Pass the Picture, Bluff in Doodle-Lie) ====================
   if (sketchState.phase === 'FINALE_BLUFF' && activeChain) {
+    const isBluffMode = sketchState.mode === 'drawful';
     const lastDraw = getLastDrawingEntry(activeChain);
     const artistId = getFinaleArtistId(activeChain);
+    const originAuthorId = sketchState.stepSchedule.length > 1 ? activeChain.entries[0]?.authorId : undefined;
     const artist = getPlayer(artistId || undefined);
-    const isArtist = artistId === localPlayer.id;
     const expected = getExpectedBluffers(sketchState, activeChain);
+    const isExcluded = !expected.includes(localPlayer.id);
+    const isArtist = artistId === localPlayer.id;
+    const sawOrigin = !!originAuthorId && originAuthorId === localPlayer.id && !isArtist;
     const hasBluffed = activeChain.bluffs[localPlayer.id] !== undefined;
     const bluffCount = Object.keys(activeChain.bluffs).length;
 
     const handleSubmitBluff = (e: React.FormEvent) => {
       e.preventDefault();
-      if (!bluffInput.trim() || isArtist || hasBluffed) return;
+      if (!bluffInput.trim() || isExcluded || hasBluffed) return;
       dispatchSketchAction({
         type: 'SUBMIT_BLUFF',
         chainId: activeChain.id,
@@ -328,7 +332,7 @@ export const SketchGame: React.FC = () => {
     };
 
     const handleChaosBluff = () => {
-      if (isArtist || hasBluffed) return;
+      if (isExcluded || hasBluffed) return;
       dispatchSketchAction({
         type: 'SUBMIT_BLUFF',
         chainId: activeChain.id,
@@ -354,10 +358,13 @@ export const SketchGame: React.FC = () => {
         <div className="card-print bg-[#faf6ec] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
           <span className="stamp-badge text-[10px] bg-[#c83e2b] text-[#faf6ec] px-2 py-0.5 inline-flex items-center gap-1">
             <Sparkles className="w-3 h-3" />
-            <span>Doodle-Lie Finale &bull; Drawing {sketchState.activeChainIndex + 1}/{totalChains}</span>
+            <span>
+              {isBluffMode ? 'Doodle-Lie' : 'Final Guess'} &bull; Drawing {sketchState.activeChainIndex + 1}/{totalChains}
+            </span>
           </span>
           <span className="font-mono text-xs font-semibold text-[#5b564b]">
-            Bluffs: <strong className="text-[#1f2022]">{bluffCount}/{expected.length}</strong>
+            {isBluffMode ? 'Bluffs' : 'Guesses'}:{' '}
+            <strong className="text-[#1f2022]">{bluffCount}/{expected.length}</strong>
           </span>
         </div>
 
@@ -368,13 +375,19 @@ export const SketchGame: React.FC = () => {
           replayDurationMs={1600}
         />
 
-        {isArtist ? (
+        {isExcluded ? (
           <div className="card-print bg-[#fff9ec] p-5 text-center">
             <h3 className="font-display text-2xl font-extrabold uppercase tracking-wider text-[#1f2022]">
-              Your Masterpiece Is On The Stand
+              {isArtist
+                ? 'Your Masterpiece Is On The Stand'
+                : sawOrigin
+                ? 'You Started This Chain!'
+                : 'Sit Tight For This Round'}
             </h3>
             <p className="font-mono text-xs text-[#5b564b] mt-1">
-              Other players are inventing fake titles to fool the room ({bluffCount}/{expected.length}).
+              {isBluffMode
+                ? `Other players are inventing fake titles to fool the room (${bluffCount}/${expected.length}).`
+                : `Other players are guessing the original prompt (${bluffCount}/${expected.length}).`}
             </p>
             {isHost && bluffCount < expected.length && (
               <button
@@ -390,10 +403,10 @@ export const SketchGame: React.FC = () => {
         ) : hasBluffed ? (
           <div className="card-print bg-[#e8f2ee] p-5 text-center">
             <h3 className="font-display text-2xl font-extrabold uppercase tracking-wider text-[#1f4d43]">
-              Bluff Submitted!
+              {isBluffMode ? 'Bluff Submitted!' : 'Guess Submitted!'}
             </h3>
             <p className="font-mono text-xs text-[#1f4d43] mt-1">
-              Waiting for remaining bluffers ({bluffCount}/{expected.length})...
+              Waiting for remaining players ({bluffCount}/{expected.length})...
             </p>
             {isHost && bluffCount < expected.length && (
               <button
@@ -410,10 +423,13 @@ export const SketchGame: React.FC = () => {
           <form onSubmit={handleSubmitBluff} className="card-print bg-[#faf6ec] p-4 flex flex-col gap-3">
             <div>
               <h3 className="font-display text-2xl font-extrabold uppercase tracking-wider text-[#1f2022]">
-                Write A Convincing Lie
+                {isBluffMode ? 'Write A Convincing Lie' : 'Guess The Original Prompt'}
               </h3>
               <p className="font-mono text-[11px] text-[#5b564b]">
-                Artist: <strong>{artist?.name || 'Someone'}</strong>. Trick others into picking your fake prompt for <strong>+500 pts</strong> each!
+                Artist: <strong>{artist?.name || 'Someone'}</strong>.{' '}
+                {isBluffMode
+                  ? 'Trick others into picking your fake prompt for +500 pts each!'
+                  : 'What prompt do you think started this picture chain?'}
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -421,7 +437,11 @@ export const SketchGame: React.FC = () => {
                 type="text"
                 value={bluffInput}
                 onChange={(e) => setBluffInput(e.target.value)}
-                placeholder="Fake prompt that fits this drawing..."
+                placeholder={
+                  isBluffMode
+                    ? 'Fake prompt that fits this drawing...'
+                    : 'Your guess for the original prompt...'
+                }
                 maxLength={72}
                 className="input-print flex-1 px-3.5 py-2.5 text-base font-semibold"
               />
@@ -429,7 +449,7 @@ export const SketchGame: React.FC = () => {
                 type="button"
                 onClick={handleChaosBluff}
                 className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-2.5 text-sm inline-flex items-center justify-center gap-1.5 shrink-0"
-                title="Submit a random chaos bluff"
+                title={isBluffMode ? 'Submit a random bluff' : 'Submit a random guess'}
               >
                 <Dices className="w-4 h-4" />
                 <span>Answer for me</span>
@@ -439,7 +459,7 @@ export const SketchGame: React.FC = () => {
                 disabled={!bluffInput.trim()}
                 className="btn-stamp bg-[#c83e2b] text-[#faf6ec] px-5 py-2.5 text-lg shrink-0"
               >
-                Submit Bluff
+                {isBluffMode ? 'Submit Bluff' : 'Submit Guess'}
               </button>
             </div>
           </form>
@@ -504,7 +524,7 @@ export const SketchGame: React.FC = () => {
                 </div>
                 {isOwnBluff && (
                   <span className="font-mono text-[9px] uppercase tracking-wider block mt-1">
-                    Your bluff
+                    {sketchState.mode === 'drawful' ? 'Your bluff' : 'Your guess'}
                   </span>
                 )}
               </button>
@@ -629,7 +649,7 @@ export const SketchGame: React.FC = () => {
                         : 'TRUE PROMPT'
                       : opt.isDecoy
                       ? 'HOUSE DECOY'
-                      : `BLUFF BY ${allBluffNames || 'PLAYER'}`}
+                      : `${sketchState.mode === 'drawful' ? 'BLUFF' : 'GUESS'} BY ${allBluffNames || 'PLAYER'}`}
                   </span>
                 </div>
                 <p className="font-display text-2xl font-bold uppercase text-[#1f2022] leading-tight">

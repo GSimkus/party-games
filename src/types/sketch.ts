@@ -1,7 +1,9 @@
 export interface SketchStroke {
+  kind?: 'stroke' | 'fill' | 'bg'; // Defaults to 'stroke' for backwards compatibility
   color: string;
   width: number; // Relative to canvas width (e.g. 0.008, 0.016, 0.03)
   pts: [number, number][]; // Normalized 0..1 coordinates
+  fillPt?: [number, number]; // Normalized 0..1 seed point for kind === 'fill'
   isEraser?: boolean;
 }
 

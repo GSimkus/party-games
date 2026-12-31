@@ -4,6 +4,7 @@ import {
   applySketchAction,
   buildVoteOptions,
   getAssignedChain,
+  getExpectedBluffers,
   getPlayerIdForChain,
   getStepSchedule,
   initSketchGameState
@@ -163,6 +164,52 @@ describe('sketchLogic', () => {
     expect(opts).toHaveLength(3);
     expect(opts.filter((o) => o.isTruth)).toHaveLength(1);
     expect(opts.filter((o) => o.isDecoy)).toHaveLength(2);
+  });
+
+  it('excludes Step 0 author from guessing their own prompt in Pass the Picture finale (N=3 and N=2)', () => {
+    const players3 = makePlayers(3);
+    let state3 = initSketchGameState(players3, 'scribblish_finale');
+    // Step 0 draw
+    for (const p of players3) {
+      const chain = getAssignedChain(state3, p.id)!;
+      state3 = applySketchAction(state3, { type: 'SUBMIT_DRAWING', chainId: chain.id, playerId: p.id, strokes: [] }, players3);
+    }
+    // Step 1 caption
+    for (const p of players3) {
+      const chain = getAssignedChain(state3, p.id)!;
+      state3 = applySketchAction(state3, { type: 'SUBMIT_CAPTION', chainId: chain.id, playerId: p.id, text: `Cap ${p.id}` }, players3);
+    }
+    // Step 2 draw
+    for (const p of players3) {
+      const chain = getAssignedChain(state3, p.id)!;
+      state3 = applySketchAction(state3, { type: 'SUBMIT_DRAWING', chainId: chain.id, playerId: p.id, strokes: [] }, players3);
+    }
+    const chain0 = state3.chains[0];
+    const originAuthor = chain0.entries[0].authorId;
+    const expected = getExpectedBluffers(state3, chain0);
+    expect(expected).not.toContain(originAuthor);
+    expect(expected.length).toBeGreaterThanOrEqual(1);
+
+    // For N=2, Step 0 author and Step 2 artist leave 0 fresh guessers -> jumps cleanly to FINALE_VOTE with decoys
+    const players2 = makePlayers(2);
+    let state2 = initSketchGameState(players2, 'scribblish_finale');
+    for (const p of players2) {
+      const chain = getAssignedChain(state2, p.id)!;
+      state2 = applySketchAction(state2, { type: 'SUBMIT_DRAWING', chainId: chain.id, playerId: p.id, strokes: [] }, players2);
+    }
+    for (const p of players2) {
+      const chain = getAssignedChain(state2, p.id)!;
+      state2 = applySketchAction(state2, { type: 'SUBMIT_CAPTION', chainId: chain.id, playerId: p.id, text: `Cap ${p.id}` }, players2);
+    }
+    for (const p of players2) {
+      const chain = getAssignedChain(state2, p.id)!;
+      state2 = applySketchAction(state2, { type: 'SUBMIT_DRAWING', chainId: chain.id, playerId: p.id, strokes: [] }, players2);
+    }
+    // For N=2, Step 0 author === Step 2 artist, so the other player (who only saw the drawing, not the prompt text) can guess
+    const expected2 = getExpectedBluffers(state2, state2.chains[0]);
+    expect(expected2).not.toContain(state2.chains[0].entries[0].authorId);
+    expect(expected2).toHaveLength(1);
+    expect(state2.phase).toBe('FINALE_BLUFF');
   });
 
   it('handles duplicate drawing submissions idempotently', () => {

@@ -59,10 +59,11 @@ export function getNextLowerThinkingLevel(
 }
 
 export function getTimeoutMs(model: string, taskKind: BotTaskKind): number {
+  // Human drawing & thinking turns take 30–60s, so give AI generous room before stepping down
   if (taskKind === 'creative') {
-    return isHeavyGeminiModel(model) ? 20000 : 16000;
+    return isHeavyGeminiModel(model) ? 30000 : 24000;
   }
-  return isHeavyGeminiModel(model) ? 14000 : 11000;
+  return isHeavyGeminiModel(model) ? 18000 : 14000;
 }
 
 export function buildThinkingConfig(

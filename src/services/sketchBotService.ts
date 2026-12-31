@@ -117,34 +117,69 @@ async function callGeminiVisionJson<T>(
   throw lastError || new Error('Gemini Vision failed.');
 }
 
-function normalizeGeminiStrokes(raw: any): SketchStroke[] {
-  if (!Array.isArray(raw)) return [];
+function normalizeGeminiDrawing(raw: any): SketchStroke[] {
   const valid: SketchStroke[] = [];
-  for (const item of raw.slice(0, 32)) {
-    const ptsRaw = item?.pts;
-    if (!Array.isArray(ptsRaw) || ptsRaw.length < 2) continue;
-    const pts: [number, number][] = [];
-    for (const pair of ptsRaw.slice(0, 40)) {
-      if (!Array.isArray(pair) || pair.length < 2) continue;
-      const x = Number(pair[0]);
-      const y = Number(pair[1]);
-      if (Number.isNaN(x) || Number.isNaN(y)) continue;
-      // Accept 0..100 integer grid or 0..1 float grid
-      const nx = x > 1.5 || y > 1.5 ? x / 100 : x;
-      const ny = x > 1.5 || y > 1.5 ? y / 100 : y;
-      pts.push([
-        Number(Math.max(0.03, Math.min(0.97, nx)).toFixed(3)),
-        Number(Math.max(0.03, Math.min(0.97, ny)).toFixed(3))
-      ]);
-    }
-    if (pts.length >= 2) {
-      valid.push({
-        color: typeof item?.color === 'string' && item.color.startsWith('#') ? item.color : '#1f2022',
-        width: typeof item?.width === 'number' && item.width > 0 && item.width < 0.08 ? item.width : 0.014,
-        pts
-      });
+
+  // Optional canvas background color
+  if (typeof raw?.bg === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(raw.bg.trim())) {
+    valid.push({ kind: 'bg', color: raw.bg.trim(), width: 0, pts: [] });
+  }
+
+  const rawStrokes = Array.isArray(raw) ? raw : raw?.strokes;
+  if (Array.isArray(rawStrokes)) {
+    for (const item of rawStrokes.slice(0, 48)) {
+      const ptsRaw = item?.pts;
+      if (!Array.isArray(ptsRaw) || ptsRaw.length < 2) continue;
+      const pts: [number, number][] = [];
+      for (const pair of ptsRaw.slice(0, 60)) {
+        if (!Array.isArray(pair) || pair.length < 2) continue;
+        const x = Number(pair[0]);
+        const y = Number(pair[1]);
+        if (Number.isNaN(x) || Number.isNaN(y)) continue;
+        // Accept 0..100 integer grid or 0..1 float grid
+        const nx = x > 1.5 || y > 1.5 ? x / 100 : x;
+        const ny = x > 1.5 || y > 1.5 ? y / 100 : y;
+        pts.push([
+          Number(Math.max(0.03, Math.min(0.97, nx)).toFixed(3)),
+          Number(Math.max(0.03, Math.min(0.97, ny)).toFixed(3))
+        ]);
+      }
+      if (pts.length >= 2) {
+        valid.push({
+          kind: 'stroke',
+          color: typeof item?.color === 'string' && item.color.startsWith('#') ? item.color : '#1f2022',
+          width: typeof item?.width === 'number' && item.width > 0 && item.width < 0.08 ? item.width : 0.014,
+          pts
+        });
+      }
     }
   }
+
+  // Optional bucket flood-fills applied AFTER outlines so closed shapes stay clean
+  if (Array.isArray(raw?.fills)) {
+    for (const f of raw.fills.slice(0, 12)) {
+      const pt = f?.pt;
+      if (!Array.isArray(pt) || pt.length < 2) continue;
+      const x = Number(pt[0]);
+      const y = Number(pt[1]);
+      if (Number.isNaN(x) || Number.isNaN(y)) continue;
+      const nx = x > 1.5 || y > 1.5 ? x / 100 : x;
+      const ny = x > 1.5 || y > 1.5 ? y / 100 : y;
+      if (typeof f?.color === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(f.color.trim())) {
+        valid.push({
+          kind: 'fill',
+          color: f.color.trim(),
+          width: 0,
+          pts: [],
+          fillPt: [
+            Number(Math.max(0.02, Math.min(0.98, nx)).toFixed(3)),
+            Number(Math.max(0.02, Math.min(0.98, ny)).toFixed(3))
+          ]
+        });
+      }
+    }
+  }
+
   return valid;
 }
 
@@ -159,13 +194,23 @@ class SketchBotService {
   ): Promise<{ strokes: SketchStroke[]; imageDataUrl?: string }> {
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
-        const prompt = `Draw a recognizable, charming stick-figure / vector doodle for the party-game prompt: "${promptText}".
-Return JSON with 6 to 24 polylines on a 0..100 coordinate canvas ([0,0] top-left, [100,100] bottom-right).
-Choose crisp ink colors from: #1f2022, #c83e2b, #2b5b6c, #d9a441, #2e6f56, #c96a42, #6c4d82.
+        const prompt = `Draw a recognizable, expressive, colorful vector doodle for the party-game prompt: "${promptText}".
+Use a 0..100 coordinate canvas ([0,0] top-left, [100,100] bottom-right).
+You may include:
+- optional "bg" canvas background color (e.g. #fffdf8 cream, #dfeff5 sky, #e1f0e6 sage, #f3e7ce parchment, #1f2428 night)
+- 10 to 40 "strokes" (closed outlines, smooth curves/circles using 8–16 pts, and expressive details)
+- optional "fills" (MS Paint bucket flood-fills inside closed outlines using an interior point [x, y])
+
+Allowed palette: #1f2022 (black), #ffffff (white), #7d7564 (gray), #c83e2b (red), #e07a9a (pink), #c96a42 (orange), #d9a441 (mustard), #f2d64b (yellow), #2e6f56 (green), #5aa6c8 (sky blue), #2b5b6c (teal), #6c4d82 (purple).
+
 Schema:
 {
+  "bg": "#dfeff5",
   "strokes": [
     { "color": "#1f2022", "pts": [[x1, y1], [x2, y2], [x3, y3]] }
+  ],
+  "fills": [
+    { "color": "#f2d64b", "pt": [cx, cy] }
   ]
 }`;
         const result = await botService.callGeminiJson<any>(
@@ -175,11 +220,11 @@ Schema:
           systemPrompt,
           { thinkingLevel, taskKind: 'creative' }
         );
-        const strokes = normalizeGeminiStrokes(result?.strokes);
-        if (strokes.length >= 2) {
+        const strokes = normalizeGeminiDrawing(result);
+        if (strokes.filter((s) => (s.kind || 'stroke') === 'stroke').length >= 2) {
           return {
             strokes,
-            imageDataUrl: renderStrokesToWebP(strokes, 384, 0.68) || undefined
+            imageDataUrl: renderStrokesToWebP(strokes, 448, 0.72) || undefined
           };
         }
       } catch {

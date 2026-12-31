@@ -345,22 +345,29 @@ export function buildProceduralDoodle(promptText: string): SketchStroke[] {
   }
 
   matches.sort((a, b) => a.pos - b.pos);
-  const pickedKeys = matches.map((m) => m.key).slice(0, 2);
+  const pickedKeys = matches.map((m) => m.key).slice(0, 3);
 
   if (pickedKeys.length === 0) {
-    // Fallback: draw a cute expressive doodle + question-like swirl
-    const base = placeDoodle(DOODLES.smiley, 0.2, 0.14, 0.6, 0.72, 0.012);
-    return base;
+    // Fallback: draw a cute expressive doodle
+    return placeDoodle(DOODLES.smiley, 0.2, 0.14, 0.6, 0.72, 0.012);
   }
 
   if (pickedKeys.length === 1) {
     return placeDoodle(DOODLES[pickedKeys[0]], 0.15, 0.1, 0.7, 0.8, 0.008);
   }
 
-  // Two-object composition side by side (e.g., shark + bicycle)
-  const left = placeDoodle(DOODLES[pickedKeys[0]], 0.03, 0.18, 0.46, 0.62, 0.007);
-  const right = placeDoodle(DOODLES[pickedKeys[1]], 0.51, 0.2, 0.46, 0.6, 0.007);
-  return [...left, ...right];
+  if (pickedKeys.length === 2) {
+    // Two-object composition side by side (e.g., shark + bicycle)
+    const left = placeDoodle(DOODLES[pickedKeys[0]], 0.03, 0.18, 0.46, 0.62, 0.007);
+    const right = placeDoodle(DOODLES[pickedKeys[1]], 0.51, 0.2, 0.46, 0.6, 0.007);
+    return [...left, ...right];
+  }
+
+  // Three-object scene composition (two foreground, one top-center accent)
+  const left = placeDoodle(DOODLES[pickedKeys[0]], 0.03, 0.34, 0.42, 0.56, 0.006);
+  const right = placeDoodle(DOODLES[pickedKeys[1]], 0.55, 0.34, 0.42, 0.56, 0.006);
+  const top = placeDoodle(DOODLES[pickedKeys[2]], 0.32, 0.03, 0.36, 0.4, 0.006);
+  return [...top, ...left, ...right];
 }
 
 /**

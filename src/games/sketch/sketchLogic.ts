@@ -149,9 +149,22 @@ export function getFinaleArtistId(chain: SketchChain): string | null {
 
 export function getExpectedBluffers(state: SketchGameState, chain: SketchChain): string[] {
   const artistId = getFinaleArtistId(chain);
-  const others = state.playerOrder.filter((id) => id !== artistId);
-  // Solo playtest safety: if only 1 player exists, skip waiting on bluffers
-  return others;
+  const originAuthorId = chain.entries[0]?.authorId;
+  const nonArtists = state.playerOrder.filter((id) => id !== artistId);
+
+  // In multi-step Pass the Picture chains, exclude the player who already saw/drew
+  // the origin prompt in Step 0 so they never get asked to "guess" their own prompt!
+  if (state.stepSchedule.length > 1 && originAuthorId) {
+    const freshPlayers = nonArtists.filter((id) => id !== originAuthorId);
+    if (freshPlayers.length > 0) {
+      return freshPlayers;
+    }
+    // Tiny room (e.g. N=2 where step 0 author === step 2 artist, or only 1 non-artist who saw step 0):
+    // return [] so the game skips directly to voting with decoys instead of leaking their own prompt back.
+    return [];
+  }
+
+  return nonArtists;
 }
 
 export function getExpectedVoters(state: SketchGameState, chain: SketchChain): string[] {
