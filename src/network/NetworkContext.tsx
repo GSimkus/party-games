@@ -1,7 +1,13 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { BotType, Player, PlayerProfile, RoomSettings, NetworkEnvelope, TeamId } from '../types/network';
 import { SpectrumGameState, SpectrumAction } from '../types/spectrum';
-import { CipherGameState, CipherAction, RoundTurn } from '../types/cipher';
+import { CipherGameState, CipherAction, CipherChatKind, CipherChatMessage, RoundTurn } from '../types/cipher';
+import {
+  buildChatMessage,
+  CIPHER_CHAT_MAX_PER_THREAD,
+  getAllowedChatRecipients,
+  makeChatThreadKey
+} from '../games/cipher/cipherChat';
 import { SketchGameState, SketchAction } from '../types/sketch';
 import { ConnectionStatus, peerService } from './peerService';
 import {
@@ -44,6 +50,10 @@ interface NetworkContextValue {
   roomSettings: RoomSettings;
   spectrumState: SpectrumGameState | null;
   cipherState: CipherGameState | null;
+  cipherChatMessages: Record<string, CipherChatMessage[]>;
+  cipherChatAsking: Record<string, boolean>;
+  sendCipherChat: (team: TeamId, kind: CipherChatKind, text: string) => void;
+  askCipherBots: (team: TeamId, kind: CipherChatKind) => void;
   sketchState: SketchGameState | null;
   geminiApiKey: string;
   setGeminiApiKey: (key: string) => void;
@@ -91,8 +101,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     blindGuessing: true,
     roundTimerSeconds: 0,
     pointsToWin: 10,
-    sketchMode: 'pass_and_bluff'
+    sketchMode: 'pass_and_bluff',
+    cipherConsensusMode: 'rotating'
   });
+
+  const [cipherChatMessages, setCipherChatMessages] = useState<Record<string, CipherChatMessage[]>>({});
+  const [cipherChatAsking, setCipherChatAsking] = useState<Record<string, boolean>>({});
+  const cipherChatStoreRef = useRef<Record<string, CipherChatMessage[]>>({});
+  const cipherChatLastSentRef = useRef<Record<string, number>>({});
+  const cipherChatRevealedRef = useRef<boolean>(false);
 
   const [geminiApiKey, setGeminiApiKeyState] = useState<string>(() => {
     return localStorage.getItem(APP_PROTOCOL.storageKeys.geminiApiKey) || '';
@@ -469,9 +486,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const liveTurn = preCheck.parallelTurns ? preCheck.parallelTurns[targetTeam] : preCheck.currentTurn;
           if (!liveTurn || liveTurn.interceptGuess !== undefined || liveTurn.interceptSuccess !== undefined) return;
 
+          const voters = getEligibleVoters(hostStateRef.current.players, opposingTeam, 'intercept');
+          const isVotingMode = preCheck.consensusMode === 'voting';
+          if (isVotingMode && (voters.length !== 1 || !voters[0].isBot)) return;
+          if (!isVotingMode && voters.length !== 1) return;
+          if (!voters[0].isBot) return;
           const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
           const thinking = leadBot.botThinkingLevel || hostStateRef.current.thinkingLevel;
           const targetTeamState = targetTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
+          const oppTeamState = opposingTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
           const fallback = { guess: generateRandomCipherCode(), reasoning: 'Timeout fallback intercept.' };
           let result: { guess: [number, number, number]; reasoning?: string } = fallback;
           try {
@@ -483,7 +506,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 hostStateRef.current.apiKey,
                 botModel,
                 leadBot.systemPrompt,
-                thinking
+                thinking,
+                oppTeamState.opponentNotes
               ),
               fallback
             );
@@ -551,7 +575,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 hostStateRef.current.apiKey,
                 botModel,
                 leadBot.systemPrompt,
-                thinking
+                thinking,
+                teamState.clueHistory
               ),
               fallback
             );
@@ -872,6 +897,26 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const handleIncomingEnvelope = (envelope: NetworkEnvelope) => {
     const { type, payload } = envelope;
 
+    if (type === 'CIPHER_CHAT_MESSAGE') {
+      const msg = payload as CipherChatMessage;
+      const key = makeChatThreadKey(msg.roundNumber, msg.team, msg.kind);
+      setCipherChatMessages((prev) => {
+        const existing = prev[key] || [];
+        if (existing.some((m) => m.id === msg.id)) return prev;
+        return {
+          ...prev,
+          [key]: [...existing, msg].slice(-CIPHER_CHAT_MAX_PER_THREAD)
+        };
+      });
+      return;
+    }
+
+    if (type === 'CIPHER_CHAT_REVEAL') {
+      const archive = payload as Record<string, CipherChatMessage[]>;
+      setCipherChatMessages(archive || {});
+      return;
+    }
+
     if (type === 'ROOM_UPDATE') {
       peerService.markRoomUpdateReceived();
     const data = payload as {
@@ -879,6 +924,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         settings: RoomSettings;
         spectrumState: SpectrumGameState | null;
         cipherState: CipherGameState | null;
+  cipherChatMessages: Record<string, CipherChatMessage[]>;
+  cipherChatAsking: Record<string, boolean>;
+  sendCipherChat: (team: TeamId, kind: CipherChatKind, text: string) => void;
+  askCipherBots: (team: TeamId, kind: CipherChatKind) => void;
         sketchState?: SketchGameState | null;
       };
       hostStateRef.current.players = data.players;
@@ -903,6 +952,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         settings: RoomSettings;
         spectrumState: SpectrumGameState | null;
         cipherState: CipherGameState | null;
+  cipherChatMessages: Record<string, CipherChatMessage[]>;
+  cipherChatAsking: Record<string, boolean>;
+  sendCipherChat: (team: TeamId, kind: CipherChatKind, text: string) => void;
+  askCipherBots: (team: TeamId, kind: CipherChatKind) => void;
         sketchState: SketchGameState | null;
       };
       if (handoffTimerRef.current) {
@@ -1001,6 +1054,12 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         processSpectrumActionOnHost(payload as SpectrumAction);
       } else if (type === 'CIPHER_ACTION') {
         processCipherActionOnHost(payload as CipherAction);
+      } else if (type === 'CIPHER_CHAT_SEND') {
+        const req = payload as { team: TeamId; kind: CipherChatKind; text: string };
+        handleCipherChatSendOnHost(envelope.senderId, req.team, req.kind, req.text);
+      } else if (type === 'CIPHER_ASK_BOTS') {
+        const req = payload as { team: TeamId; kind: CipherChatKind };
+        handleCipherAskBotsOnHost(envelope.senderId, req.team, req.kind);
       } else if (type === 'SKETCH_ACTION') {
         processSketchActionOnHost(payload as SketchAction);
       } else if (type === 'ADD_BOT' && isAuthorizedController(envelope.senderId)) {
@@ -1084,7 +1143,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setSketchState(null);
       hostBroadcastRoomUpdate(currentPlayers, currentSettings, initial, null, null);
     } else if (currentSettings.gameId === 'cipher') {
-      const initial = initCipherGameState(currentPlayers);
+      cipherChatStoreRef.current = {};
+      cipherChatRevealedRef.current = false;
+      setCipherChatMessages({});
+      const initial = initCipherGameState(
+        currentPlayers,
+        currentSettings.cipherConsensusMode || 'rotating'
+      );
       setCipherState(initial);
       setSpectrumState(null);
       setSketchState(null);
@@ -1249,13 +1314,184 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Host: Cipher State Machine (Round 1 sequential no-intercept; Round 2+ simultaneous parallel + majority vote)
+  const deliverCipherChatMessageOnHost = (msg: CipherChatMessage) => {
+    const currentCipher = hostStateRef.current.cipher;
+    if (!currentCipher) return;
+    const key = makeChatThreadKey(msg.roundNumber, msg.team, msg.kind);
+    const existing = cipherChatStoreRef.current[key] || [];
+    const nextList = [...existing, msg].slice(-CIPHER_CHAT_MAX_PER_THREAD);
+    cipherChatStoreRef.current = { ...cipherChatStoreRef.current, [key]: nextList };
+
+    const recipients = getAllowedChatRecipients(
+      currentCipher,
+      hostStateRef.current.players,
+      msg.team,
+      msg.kind
+    );
+    const hostId = peerService.getLocalPlayerId();
+    if (recipients.includes(hostId)) {
+      setCipherChatMessages((prev) => {
+        const cur = prev[key] || [];
+        if (cur.some((m) => m.id === msg.id)) return prev;
+        return { ...prev, [key]: [...cur, msg].slice(-CIPHER_CHAT_MAX_PER_THREAD) };
+      });
+    }
+    recipients.forEach((pid) => {
+      if (pid === hostId) return;
+      peerService.sendToPeer(pid, {
+        type: 'CIPHER_CHAT_MESSAGE',
+        senderId: hostId,
+        timestamp: Date.now(),
+        payload: msg
+      });
+    });
+  };
+
+  const handleCipherChatSendOnHost = (
+    senderId: string,
+    team: TeamId,
+    kind: CipherChatKind,
+    text: string
+  ) => {
+    const currentCipher = hostStateRef.current.cipher;
+    if (!currentCipher || currentCipher.phase === 'GAME_OVER' || currentCipher.phase === 'ROUND_REVEAL') return;
+
+    const allowed = getAllowedChatRecipients(currentCipher, hostStateRef.current.players, team, kind);
+    if (!allowed.includes(senderId)) return;
+
+    const now = Date.now();
+    if (now - (cipherChatLastSentRef.current[senderId] || 0) < 400) return;
+    cipherChatLastSentRef.current[senderId] = now;
+
+    const sender = hostStateRef.current.players.find((p) => p.id === senderId);
+    const msg = buildChatMessage({
+      roundNumber: currentCipher.roundNumber,
+      team,
+      kind,
+      senderId,
+      senderName: sender?.name || 'Player',
+      text
+    });
+    if (!msg) return;
+    deliverCipherChatMessageOnHost(msg);
+  };
+
+  const handleCipherAskBotsOnHost = async (
+    senderId: string,
+    team: TeamId,
+    kind: CipherChatKind
+  ) => {
+    const currentCipher = hostStateRef.current.cipher;
+    if (!currentCipher || currentCipher.phase === 'GAME_OVER' || currentCipher.phase === 'ROUND_REVEAL') return;
+
+    const allowed = getAllowedChatRecipients(currentCipher, hostStateRef.current.players, team, kind);
+    if (!allowed.includes(senderId)) return;
+
+    const roundAtRequest = currentCipher.roundNumber;
+    const targetTeam: TeamId = kind === 'intercept' ? (team === 'white' ? 'black' : 'white') : team;
+    const targetTurn = currentCipher.parallelTurns ? currentCipher.parallelTurns[targetTeam] : currentCipher.currentTurn;
+    if (!targetTurn || !targetTurn.cluesSubmitted) return;
+
+    const ownTurn = currentCipher.parallelTurns ? currentCipher.parallelTurns[team] : currentCipher.currentTurn;
+    const onTeamBots = hostStateRef.current.players.filter((p) => {
+      if (!p.isBot || p.team !== team) return false;
+      if (kind === 'decrypt' && ownTurn?.encryptorId === p.id) return false;
+      return true;
+    });
+    if (onTeamBots.length === 0) return;
+
+    const key = makeChatThreadKey(roundAtRequest, team, kind);
+    setCipherChatAsking((prev) => ({ ...prev, [key]: true }));
+
+    try {
+      const existingChat = (cipherChatStoreRef.current[key] || [])
+        .slice(-8)
+        .map((m) => `${m.senderName}: ${m.text}`)
+        .join('\n');
+
+      for (const bot of onTeamBots) {
+        const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+        const thinking = bot.botThinkingLevel || hostStateRef.current.thinkingLevel;
+        const targetState = targetTeam === 'white' ? currentCipher.whiteTeam : currentCipher.blackTeam;
+        const ownState = team === 'white' ? currentCipher.whiteTeam : currentCipher.blackTeam;
+
+        let res: { guess: [number, number, number]; reasoning?: string };
+        try {
+          res =
+            kind === 'intercept'
+              ? await botService.generateCipherInterceptGuess(
+                  bot.botType || 'chaos',
+                  targetTurn.clues,
+                  targetState.clueHistory,
+                  hostStateRef.current.apiKey,
+                  botModel,
+                  bot.systemPrompt,
+                  thinking,
+                  ownState.opponentNotes,
+                  existingChat || undefined
+                )
+              : await botService.generateCipherDecryptGuess(
+                  bot.botType || 'chaos',
+                  targetTurn.clues,
+                  ownState.keywords,
+                  hostStateRef.current.apiKey,
+                  botModel,
+                  bot.systemPrompt,
+                  thinking,
+                  ownState.clueHistory,
+                  existingChat || undefined
+                );
+        } catch {
+          res = { guess: generateRandomCipherCode(), reasoning: 'Could not reach model — throwing a dart.' };
+        }
+
+        const postCipher = hostStateRef.current.cipher;
+        if (!postCipher || postCipher.roundNumber !== roundAtRequest || postCipher.phase === 'GAME_OVER' || postCipher.phase === 'ROUND_REVEAL') {
+          return;
+        }
+
+        const msg = buildChatMessage({
+          roundNumber: roundAtRequest,
+          team,
+          kind,
+          senderId: bot.id,
+          senderName: bot.name,
+          isBot: true,
+          text: res.reasoning || `I suggest [${res.guess.join('-')}].`,
+          suggestedGuess: res.guess
+        });
+        if (msg) deliverCipherChatMessageOnHost(msg);
+      }
+    } finally {
+      setCipherChatAsking((prev) => ({ ...prev, [key]: false }));
+    }
+  };
+
   const processCipherActionOnHost = (action: CipherAction) => {
     const current = hostStateRef.current.cipher;
     if (!current) return;
+    if (action.type === 'RESET_CIPHER') {
+      cipherChatStoreRef.current = {};
+      cipherChatRevealedRef.current = false;
+      setCipherChatMessages({});
+    }
     const next = reduceCipherAction(current, action, hostStateRef.current.players);
     if (next === current) return;
     setCipherState(next);
     hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
+
+    // Reveal ALL team chat threads ONLY at GAME_OVER (never between rounds)
+    if (next.phase === 'GAME_OVER' && !cipherChatRevealedRef.current) {
+      cipherChatRevealedRef.current = true;
+      const archive = cipherChatStoreRef.current;
+      setCipherChatMessages({ ...archive });
+      peerService.broadcast({
+        type: 'CIPHER_CHAT_REVEAL',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: archive
+      });
+    }
   };
 
   // Host: Sketch State Machine
@@ -1623,6 +1859,32 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const sendCipherChat = (team: TeamId, kind: CipherChatKind, text: string) => {
+    if (isHost) {
+      handleCipherChatSendOnHost(peerService.getLocalPlayerId(), team, kind, text);
+    } else {
+      peerService.sendToHost({
+        type: 'CIPHER_CHAT_SEND',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: { team, kind, text }
+      });
+    }
+  };
+
+  const askCipherBots = (team: TeamId, kind: CipherChatKind) => {
+    if (isHost) {
+      handleCipherAskBotsOnHost(peerService.getLocalPlayerId(), team, kind);
+    } else {
+      peerService.sendToHost({
+        type: 'CIPHER_ASK_BOTS',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: { team, kind }
+      });
+    }
+  };
+
   const dispatchSketchAction = (action: SketchAction) => {
     if (isHost) {
       processSketchActionOnHost(action);
@@ -1649,6 +1911,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         roomSettings,
         spectrumState,
         cipherState,
+        cipherChatMessages,
+        cipherChatAsking,
+        sendCipherChat,
+        askCipherBots,
         sketchState,
         geminiApiKey,
         setGeminiApiKey,

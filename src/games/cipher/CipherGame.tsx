@@ -3,12 +3,15 @@ import confetti from 'canvas-confetti';
 import {
   AlertTriangle,
   ArrowRight,
+  Bot,
   Clock,
   Dices,
   Lock,
+  MessageSquare,
   Moon,
   Radio,
   RotateCcw,
+  Send,
   ShieldCheck,
   ShieldOff,
   Sun,
@@ -18,9 +21,10 @@ import {
 } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { CipherBoard } from './CipherBoard';
-import { getEligibleVoters, getUnusedSlot } from './cipherLogic';
+import { getActiveDesignatedGuesserId, getEligibleVoters, getUnusedSlot } from './cipherLogic';
+import { canPlayerAccessThread, makeChatThreadKey } from './cipherChat';
 import { audio } from '../../utils/audioService';
-import { RoundTurn, TeamId } from '../../types/cipher';
+import { CipherChatKind, RoundTurn, TeamId } from '../../types/cipher';
 import { botService } from '../../services/botService';
 import type { CipherTheme } from '../../App';
 
@@ -35,6 +39,10 @@ export const CipherGame: React.FC<CipherGameProps> = ({
 }) => {
   const {
     cipherState,
+    cipherChatMessages,
+    cipherChatAsking,
+    sendCipherChat,
+    askCipherBots,
     localPlayer,
     players,
     canControlLobby,
@@ -43,6 +51,7 @@ export const CipherGame: React.FC<CipherGameProps> = ({
 
   const [clueInputs, setClueInputs] = useState<[string, string, string]>(['', '', '']);
   const [guessDigits, setGuessDigits] = useState<[number, number, number]>([1, 2, 3]);
+  const [chatInput, setChatInput] = useState('');
   const [mobileTab, setMobileTab] = useState<'turn' | 'white' | 'black' | 'log'>('turn');
 
   const {
@@ -203,6 +212,32 @@ export const CipherGame: React.FC<CipherGameProps> = ({
       : activeGuessTurn.decryptTiedVotes
     : undefined;
   const myVoteLocked = !!(myId && currentVotes[myId] !== undefined);
+  const isVotingMode = cipherState.consensusMode === 'voting';
+  const activeChatKind: CipherChatKind = activeGuessIsIntercept ? 'intercept' : 'decrypt';
+  const designatedGuesserId = activeGuessTurn
+    ? getActiveDesignatedGuesserId(players, activeGuessVoterTeam, activeChatKind, activeGuessTurn)
+    : '';
+  const designatedGuesserPlayer = players.find((p) => p.id === designatedGuesserId);
+  const amDesignatedGuesser = isVotingMode || !designatedGuesserId || designatedGuesserId === myId;
+  const canAccessActiveChat = !!(
+    activeGuessTurn &&
+    canPlayerAccessThread(cipherState, localPlayer, myTeam, activeChatKind)
+  );
+  const activeChatKey = makeChatThreadKey(roundNumber, myTeam, activeChatKind);
+  const activeChatList = cipherChatMessages[activeChatKey] || [];
+  const isAskingBots = !!cipherChatAsking[activeChatKey];
+  const hasEligibleChatBots = players.some((p) => {
+    if (!p.isBot || p.team !== myTeam) return false;
+    if (activeChatKind === 'decrypt' && myTurn?.encryptorId === p.id) return false;
+    return true;
+  });
+
+  const handleChatSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatInput.trim() || !canAccessActiveChat) return;
+    sendCipherChat(myTeam, activeChatKind, chatInput.trim());
+    setChatInput('');
+  };
 
   const encryptTurn: RoundTurn | null = parallelTurns ? myTurn : currentTurn;
   const unusedSlot = encryptTurn ? getUnusedSlot(encryptTurn.secretCode) : 4;
@@ -443,6 +478,30 @@ export const CipherGame: React.FC<CipherGameProps> = ({
               <span>Play Again</span>
             </button>
           )}
+
+          {/* Post-Game Declassified Team Chat Archive (GAME_OVER only!) */}
+          {Object.keys(cipherChatMessages).length > 0 && (
+            <details className="mt-6 text-left border-t border-dashed border-current/25 pt-4">
+              <summary className="cursor-pointer font-mono text-xs font-bold uppercase tracking-wider opacity-80 inline-flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Declassified Team Chats</span>
+              </summary>
+              <div className="mt-3 flex flex-col gap-3 max-h-72 overflow-y-auto pr-1">
+                {Object.entries(cipherChatMessages).map(([threadKey, msgs]) => (
+                  <div key={threadKey} className="c-slot p-2.5 font-mono text-[11px]">
+                    <div className="font-bold uppercase opacity-65 mb-1">{threadKey.replace(/:/g, ' · ')}</div>
+                    <div className="flex flex-col gap-1">
+                      {msgs.map((m) => (
+                        <div key={m.id} className="leading-snug">
+                          <strong>{m.senderName}:</strong> {m.text}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
 
@@ -645,37 +704,121 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                       ))}
                     </div>
 
-                    {eligibleVoters.length > 1 && (
+                    {isVotingMode && eligibleVoters.length > 1 && (
                       <span className="font-mono text-[10px] uppercase tracking-wider opacity-65">
                         Majority vote: {Object.keys(currentVotes).length} / {eligibleVoters.length} votes logged
                       </span>
                     )}
+                    {!isVotingMode && designatedGuesserPlayer && (
+                      <span className="font-mono text-[10px] uppercase tracking-wider opacity-75">
+                        Designated guesser: <strong>{designatedGuesserPlayer.name}</strong>
+                      </span>
+                    )}
 
-                    <div className="w-full max-w-md flex flex-col gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleGuessSubmit(activeGuessIsIntercept, activeGuessTurn.team)}
-                        className={`btn-stamp w-full py-3 text-lg inline-flex items-center justify-center gap-2 ${
-                          activeGuessIsIntercept
-                            ? 'bg-[#d9a441] text-[#1f2022]'
-                            : 'bg-[#2b5b6c] text-[#faf6ec]'
-                        }`}
-                      >
-                        {activeGuessIsIntercept ? <Zap className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
-                        <span>
-                          Lock In {activeGuessIsIntercept ? 'Intercept' : 'Decrypt'} [{guessDigits.join(' - ')}]
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleChaosGuess(activeGuessIsIntercept, activeGuessTurn.team)}
-                        className="btn-stamp w-full py-2 bg-[#fceae7] text-[#8d2416] text-sm inline-flex items-center justify-center gap-1.5"
-                        title="Submit a random 3-digit guess for me"
-                      >
-                        <Dices className="w-4 h-4" />
-                        <span>Answer for me</span>
-                      </button>
-                    </div>
+                    {amDesignatedGuesser ? (
+                      <div className="w-full max-w-md flex flex-col gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleGuessSubmit(activeGuessIsIntercept, activeGuessTurn.team)}
+                          className={`btn-stamp w-full py-3 text-lg inline-flex items-center justify-center gap-2 ${
+                            activeGuessIsIntercept
+                              ? 'bg-[#d9a441] text-[#1f2022]'
+                              : 'bg-[#2b5b6c] text-[#faf6ec]'
+                          }`}
+                        >
+                          {activeGuessIsIntercept ? <Zap className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                          <span>
+                            Lock In {activeGuessIsIntercept ? 'Intercept' : 'Decrypt'} [{guessDigits.join(' - ')}]
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleChaosGuess(activeGuessIsIntercept, activeGuessTurn.team)}
+                          className="btn-stamp w-full py-2 bg-[#fceae7] text-[#8d2416] text-sm inline-flex items-center justify-center gap-1.5"
+                          title="Submit a random 3-digit guess for me"
+                        >
+                          <Dices className="w-4 h-4" />
+                          <span>Answer for me</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="c-slot w-full max-w-md px-3.5 py-2.5 text-center font-mono text-xs opacity-85">
+                        Use the team chat below to advise{' '}
+                        <strong>{designatedGuesserPlayer?.name || 'your guesser'}</strong>!
+                      </div>
+                    )}
+
+                    {/* Private Same-Team Chat Thread */}
+                    {canAccessActiveChat && (
+                      <div className="w-full max-w-xl c-slot p-3 flex flex-col gap-2.5 text-left mt-1">
+                        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-dashed border-current/20 pb-2">
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 opacity-80">
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>
+                              Secret Team Chat // {activeChatKind === 'intercept' ? 'Intercept' : 'Decrypt'}
+                            </span>
+                          </span>
+                          {hasEligibleChatBots && (
+                            <button
+                              type="button"
+                              disabled={isAskingBots}
+                              onClick={() => askCipherBots(myTeam, activeChatKind)}
+                              className="btn-stamp px-2.5 py-1 bg-[#ede5d4] text-[#1f2022] text-[10px] inline-flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <Bot className="w-3.5 h-3.5" />
+                              <span>{isAskingBots ? 'Asking...' : 'Ask Bots'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1 font-mono text-xs">
+                          {activeChatList.length === 0 ? (
+                            <span className="text-[11px] opacity-55 italic">
+                              No messages yet. Discuss privately with your team{hasEligibleChatBots ? ' or tap Ask Bots' : ''}.
+                            </span>
+                          ) : (
+                            activeChatList.map((m) => (
+                              <div key={m.id} className="leading-snug flex flex-col gap-1 bg-white/40 dark:bg-black/20 rounded px-2 py-1.5">
+                                <div>
+                                  <strong className={m.isBot ? 'text-[#2b5b6c]' : ''}>
+                                    {m.isBot ? '🤖 ' : ''}{m.senderName}:
+                                  </strong>{' '}
+                                  <span>{m.text}</span>
+                                </div>
+                                {m.suggestedGuess && amDesignatedGuesser && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setGuessDigits(m.suggestedGuess!)}
+                                    className="self-start stamp-badge text-[9px] px-2 py-0.5 bg-[#d9a441] text-[#1f2022] border border-[#1f2022] hover:opacity-85 transition"
+                                  >
+                                    Use [{m.suggestedGuess.join(' - ')}]
+                                  </button>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+
+                        <form onSubmit={handleChatSend} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={200}
+                            value={chatInput}
+                            onChange={(e) => setChatInput(e.target.value)}
+                            placeholder="Message your team secretly..."
+                            className="input-print flex-1 px-2.5 py-1.5 font-mono text-xs"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!chatInput.trim()}
+                            className="btn-stamp px-3 py-1.5 bg-[#1f2022] text-[#faf6ec] text-xs inline-flex items-center gap-1 disabled:opacity-40"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Send</span>
+                          </button>
+                        </form>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="c-slot w-full max-w-md p-4 text-center font-mono text-xs flex flex-col items-center gap-2.5">

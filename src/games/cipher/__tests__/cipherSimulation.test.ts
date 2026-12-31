@@ -156,7 +156,7 @@ describe('Cipher Autonomous Full-Game Simulation', () => {
       makePlayer('loc-b', 'black', { isBot: true, botType: 'local', name: 'Local B' })
     ];
 
-    let state = initCipherGameState(players);
+    let state = initCipherGameState(players, 'voting');
     expect(state.roundNumber).toBe(1);
     expect(state.parallelTurns).toBeDefined();
 
@@ -190,7 +190,7 @@ describe('Cipher Autonomous Full-Game Simulation', () => {
       makePlayer('loc-b', 'black', { isBot: true, botType: 'local', name: 'Local B' })
     ];
 
-    let state = initCipherGameState(players);
+    let state = initCipherGameState(players, 'voting');
     for (let r = 0; r < 3 && state.phase !== 'GAME_OVER'; r++) {
       state = simulateFullRound(state, players, { alwaysInterceptCorrectly: r >= 1 });
       if (state.phase === 'ROUND_REVEAL') {
@@ -208,7 +208,7 @@ describe('Cipher Autonomous Full-Game Simulation', () => {
       makePlayer('b2', 'black', { isBot: true, botType: 'chaos' })
     ];
 
-    let state = initCipherGameState(players);
+    let state = initCipherGameState(players, 'voting');
     state = simulateFullRound(state, players, { alwaysDecryptWrong: true });
     expect(state.phase).toBe('ROUND_REVEAL');
     expect(state.whiteTeam.miscommunicationTokens).toBe(1);
@@ -229,7 +229,7 @@ describe('Cipher Autonomous Full-Game Simulation', () => {
       makePlayer('b-g1', 'black')
     ];
 
-    let state = initCipherGameState(players);
+    let state = initCipherGameState(players, 'voting');
     state = reduceCipherAction(
       state,
       { type: 'SUBMIT_CLUES', team: 'white', clues: ['a', 'b', 'c'] },

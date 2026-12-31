@@ -1,5 +1,20 @@
-import { TeamId } from './network';
-export type { TeamId };
+import { CipherConsensusMode, TeamId } from './network';
+export type { TeamId, CipherConsensusMode };
+
+export type CipherChatKind = 'intercept' | 'decrypt';
+
+export interface CipherChatMessage {
+  id: string;
+  roundNumber: number;
+  team: TeamId;
+  kind: CipherChatKind;
+  senderId: string;
+  senderName: string;
+  isBot?: boolean;
+  text: string;
+  suggestedGuess?: [number, number, number];
+  timestamp: number;
+}
 
 export type CipherPhase =
   | 'ENCRYPTING'         // Active encryptors on both/current team enter 3 clues
@@ -25,6 +40,8 @@ export interface ClueEntry {
 export interface RoundTurn {
   team: TeamId;
   encryptorId: string;
+  decryptGuesserId?: string;
+  interceptGuesserId?: string;
   secretCode: [number, number, number]; // e.g. [2, 4, 1]
   clues: [string, string, string];
   cluesSubmitted?: boolean;
@@ -47,11 +64,14 @@ export interface TeamCipherState {
   clueHistory: Record<number, string[]>; // slot 1-4 -> array of past clues
   opponentNotes: Record<number, string>; // player's notes on what opponent keyword might be
   lastEncryptorId?: string;
+  lastDecryptGuesserId?: string;
+  lastInterceptGuesserId?: string;
 }
 
 export interface CipherGameState {
   phase: CipherPhase;
   roundNumber: number;
+  consensusMode?: CipherConsensusMode;
   activeTeamTurn: TeamId; // or simultaneous
   whiteTeam: TeamCipherState;
   blackTeam: TeamCipherState;

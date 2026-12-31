@@ -1,5 +1,6 @@
 import { BotType } from '../types/network';
 import { TeamKeywords } from '../types/cipher';
+import { formatDecisionsRationale } from '../games/cipher/cipherChat';
 import { localBotService } from './localBotService';
 import {
   BotTaskKind,
@@ -594,7 +595,9 @@ Respond with JSON in this schema:
     apiKey?: string,
     model?: string,
     systemPrompt?: string,
-    thinkingLevel?: ThinkingPreference
+    thinkingLevel?: ThinkingPreference,
+    ownClueHistory?: { [slot: number]: string[] },
+    teamChatContext?: string
   ): Promise<CipherBotGuessResult> {
     if (botType === 'local') {
       try {
@@ -607,9 +610,20 @@ Respond with JSON in this schema:
       }
     }
 
+    const historyLines = ownClueHistory
+      ? [1, 2, 3, 4]
+          .map((slot) => `Slot ${slot} (${keywords[slot] || '?'}): ${ownClueHistory[slot]?.length ? ownClueHistory[slot].join(', ') : '(no past clues)'}`)
+          .join('\n')
+      : '';
+
     if (botType === 'gemini' && apiKey?.trim() && isDecisionModel(model || '')) {
       try {
-        const input = `Team keywords:\n1: ${keywords[1]}\n2: ${keywords[2]}\n3: ${keywords[3]}\n4: ${keywords[4]}\nClues: 1) "${clues[0]}", 2) "${clues[1]}", 3) "${clues[2]}".`;
+        const input = [
+          `Team keywords:\n1: ${keywords[1]}\n2: ${keywords[2]}\n3: ${keywords[3]}\n4: ${keywords[4]}`,
+          historyLines ? `Past team clues by slot:\n${historyLines}` : '',
+          teamChatContext ? `Recent teammate discussion:\n${teamChatContext}` : '',
+          `New clues: 1) "${clues[0]}", 2) "${clues[1]}", 3) "${clues[2]}".`
+        ].filter(Boolean).join('\n\n');
         const answers = await this.callGeminiDecisions(
           input,
           {
@@ -620,14 +634,15 @@ Respond with JSON in this schema:
           apiKey,
           model || 'gemini-decision-2'
         );
-        const triple = this.pickBestDistinctTriple([
+        const probsByClue: [Record<string, number>, Record<string, number>, Record<string, number>] = [
           answers?.c0?.probabilities || { [answers?.c0?.choice]: 1 },
           answers?.c1?.probabilities || { [answers?.c1?.choice]: 1 },
           answers?.c2?.probabilities || { [answers?.c2?.choice]: 1 }
-        ]);
+        ];
+        const triple = this.pickBestDistinctTriple(probsByClue);
         return {
           guess: triple,
-          reasoning: `Gemini Decision matched clues to [${triple.join(' - ')}].`
+          reasoning: formatDecisionsRationale(clues, triple, probsByClue, (slot) => keywords[slot] || '')
         };
       } catch {
         return {
@@ -645,7 +660,7 @@ Your team's 4 secret keywords are:
 2: ${keywords[2]}
 3: ${keywords[3]}
 4: ${keywords[4]}
-
+${historyLines ? `\nYour team's past clues by slot:\n${historyLines}\n` : ''}${teamChatContext ? `\nRecent teammate chat:\n${teamChatContext}\n` : ''}
 Your teammate transmitted these 3 clues:
 1. "${clues[0]}"
 2. "${clues[1]}"
@@ -693,7 +708,9 @@ Respond with JSON in this schema:
     apiKey?: string,
     model?: string,
     systemPrompt?: string,
-    thinkingLevel?: ThinkingPreference
+    thinkingLevel?: ThinkingPreference,
+    opponentNotes?: { [slot: number]: string },
+    teamChatContext?: string
   ): Promise<CipherBotGuessResult> {
     if (botType === 'local') {
       try {
@@ -706,12 +723,24 @@ Respond with JSON in this schema:
       }
     }
 
+    const notesLines = opponentNotes
+      ? [1, 2, 3, 4]
+          .filter((slot) => opponentNotes[slot]?.trim())
+          .map((slot) => `Slot ${slot} note: ${opponentNotes[slot].trim()}`)
+          .join('\n')
+      : '';
+
     if (botType === 'gemini' && apiKey?.trim() && isDecisionModel(model || '')) {
       try {
         const historySummary = [1, 2, 3, 4]
           .map((slot) => `Slot ${slot}: ${clueHistory[slot]?.length ? clueHistory[slot].join(', ') : '(no clues yet)'}`)
           .join('\n');
-        const input = `Past opponent clues by slot:\n${historySummary}\nNew clues: 1) "${clues[0]}", 2) "${clues[1]}", 3) "${clues[2]}".`;
+        const input = [
+          `Past opponent clues by slot:\n${historySummary}`,
+          notesLines ? `Your team's deduction notes:\n${notesLines}` : '',
+          teamChatContext ? `Recent teammate discussion:\n${teamChatContext}` : '',
+          `New clues: 1) "${clues[0]}", 2) "${clues[1]}", 3) "${clues[2]}".`
+        ].filter(Boolean).join('\n\n');
         const answers = await this.callGeminiDecisions(
           input,
           {
@@ -722,14 +751,15 @@ Respond with JSON in this schema:
           apiKey,
           model || 'gemini-decision-2'
         );
-        const triple = this.pickBestDistinctTriple([
+        const probsByClue: [Record<string, number>, Record<string, number>, Record<string, number>] = [
           answers?.c0?.probabilities || { [answers?.c0?.choice]: 1 },
           answers?.c1?.probabilities || { [answers?.c1?.choice]: 1 },
           answers?.c2?.probabilities || { [answers?.c2?.choice]: 1 }
-        ]);
+        ];
+        const triple = this.pickBestDistinctTriple(probsByClue);
         return {
           guess: triple,
-          reasoning: `Gemini Decision intercepted [${triple.join(' - ')}].`
+          reasoning: formatDecisionsRationale(clues, triple, probsByClue)
         };
       } catch {
         return {
@@ -748,7 +778,7 @@ Respond with JSON in this schema:
         const prompt = `You are attempting to intercept the opponent's secret code in Cipher, a 4-keyword code deduction party game.
 You do not know their secret keywords, but you know their past clues:
 ${historySummary}
-
+${notesLines ? `\nYour team's deduction notes:\n${notesLines}\n` : ''}${teamChatContext ? `\nRecent teammate chat:\n${teamChatContext}\n` : ''}
 Their 3 clues for this round are:
 1. "${clues[0]}"
 2. "${clues[1]}"

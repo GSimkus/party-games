@@ -3,6 +3,8 @@ import { ThinkingPreference } from '../services/geminiPresets';
 
 export type GameId = 'spectrum' | 'cipher' | 'sketch';
 
+export type CipherConsensusMode = 'rotating' | 'voting';
+
 export type PlayerRole = 'player' | 'spectator_tv';
 
 export type TeamId = 'white' | 'black';
@@ -39,6 +41,7 @@ export interface RoomSettings {
   roundTimerSeconds: number; // 0 = disabled
   pointsToWin: number;
   sketchMode?: SketchMode; // Sketch: pass_and_bluff | pass_the_picture | doodle_lie
+  cipherConsensusMode?: CipherConsensusMode; // Cipher: rotating (default) | voting
 }
 
 export interface NetworkEnvelope<T = unknown> {

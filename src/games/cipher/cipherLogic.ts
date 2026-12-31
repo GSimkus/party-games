@@ -1,4 +1,4 @@
-import { CipherAction, CipherGameState, RoundTurn, TeamCipherState, TeamId } from '../../types/cipher';
+import { CipherAction, CipherConsensusMode, CipherGameState, RoundTurn, TeamCipherState, TeamId } from '../../types/cipher';
 import { Player } from '../../types/network';
 import { generateRandomCipherCode, getRandomKeywords } from './cipherWordList';
 
@@ -255,6 +255,57 @@ export function evaluateDecryptOnly(
   return { updatedWhite, updatedBlack, decryptSuccess, winner, winReason };
 }
 
+export function getNextGuesserId(
+  players: Player[],
+  team: TeamId,
+  excludeId?: string,
+  lastGuesserId?: string
+): string {
+  const isPlayable = (p: Player) =>
+    p.role !== 'spectator_tv' && (p.role === 'player' || p.isBot) && (p.connected || p.isBot);
+
+  const candidates = players.filter(p => p.team === team && isPlayable(p) && p.id !== excludeId);
+  if (candidates.length === 0) {
+    // Solo team fallback: same player or any playable player on team (never spectator_tv)
+    const teamAny = players.filter(p => p.team === team && isPlayable(p));
+    if (teamAny.length > 0) return teamAny[0].id;
+    const anyPlayable = players.filter(p => isPlayable(p));
+    return anyPlayable[0]?.id ?? '';
+  }
+
+  if (lastGuesserId) {
+    const idx = candidates.findIndex(p => p.id === lastGuesserId);
+    if (idx !== -1) {
+      return candidates[(idx + 1) % candidates.length].id;
+    }
+  }
+
+  // Prefer rotating right after excludeId so encryptor/guesser don't collide on 3+ player teams
+  return candidates[0].id;
+}
+
+export function getActiveDesignatedGuesserId(
+  players: Player[],
+  votingTeam: TeamId,
+  kind: 'decrypt' | 'intercept',
+  turn: RoundTurn
+): string {
+  const assignedId = kind === 'decrypt' ? turn.decryptGuesserId : turn.interceptGuesserId;
+  const assigned = assignedId ? players.find(p => p.id === assignedId) : undefined;
+  const isStillEligible =
+    assigned &&
+    assigned.role !== 'spectator_tv' &&
+    assigned.team === votingTeam &&
+    (assigned.connected || assigned.isBot) &&
+    (kind === 'intercept' || assigned.id !== turn.encryptorId);
+
+  if (isStillEligible) return assigned.id;
+
+  // Disconnect fallback: promote next connected human (or lead bot)
+  const fallback = getEligibleVoters(players, votingTeam, kind, kind === 'decrypt' ? turn.encryptorId : undefined);
+  return fallback[0]?.id || getNextGuesserId(players, votingTeam, kind === 'decrypt' ? turn.encryptorId : undefined);
+}
+
 export function initParallelRoundTurns(
   players: Player[],
   whiteState: TeamCipherState,
@@ -267,13 +318,31 @@ export function initParallelRoundTurns(
   const whiteEncryptor = getNextEncryptorId(players, 'white', whiteState.lastEncryptorId);
   const blackEncryptor = getNextEncryptorId(players, 'black', blackState.lastEncryptorId);
 
+  const whiteDecryptGuesser = getNextGuesserId(players, 'white', whiteEncryptor, whiteState.lastDecryptGuesserId);
+  const blackDecryptGuesser = getNextGuesserId(players, 'black', blackEncryptor, blackState.lastDecryptGuesserId);
+
+  const whiteInterceptGuesser = getNextGuesserId(players, 'white', undefined, whiteState.lastInterceptGuesserId);
+  const blackInterceptGuesser = getNextGuesserId(players, 'black', undefined, blackState.lastInterceptGuesserId);
+
   return {
-    updatedWhite: { ...whiteState, lastEncryptorId: whiteEncryptor },
-    updatedBlack: { ...blackState, lastEncryptorId: blackEncryptor },
+    updatedWhite: {
+      ...whiteState,
+      lastEncryptorId: whiteEncryptor,
+      lastDecryptGuesserId: whiteDecryptGuesser,
+      lastInterceptGuesserId: whiteInterceptGuesser
+    },
+    updatedBlack: {
+      ...blackState,
+      lastEncryptorId: blackEncryptor,
+      lastDecryptGuesserId: blackDecryptGuesser,
+      lastInterceptGuesserId: blackInterceptGuesser
+    },
     parallelTurns: {
       white: {
         team: 'white',
         encryptorId: whiteEncryptor,
+        decryptGuesserId: whiteDecryptGuesser,
+        interceptGuesserId: blackInterceptGuesser, // Black guesses White's code
         secretCode: generateRandomCipherCode(),
         clues: ['', '', ''],
         cluesSubmitted: false
@@ -281,6 +350,8 @@ export function initParallelRoundTurns(
       black: {
         team: 'black',
         encryptorId: blackEncryptor,
+        decryptGuesserId: blackDecryptGuesser,
+        interceptGuesserId: whiteInterceptGuesser, // White guesses Black's code
         secretCode: generateRandomCipherCode(),
         clues: ['', '', ''],
         cluesSubmitted: false
@@ -289,7 +360,10 @@ export function initParallelRoundTurns(
   };
 }
 
-export function initCipherGameState(players: Player[]): CipherGameState {
+export function initCipherGameState(
+  players: Player[],
+  consensusMode: CipherConsensusMode = 'rotating'
+): CipherGameState {
   const allKeywords = getRandomKeywords(8);
   const whiteKeywords = allKeywords.slice(0, 4);
   const blackKeywords = allKeywords.slice(4, 8);
@@ -306,6 +380,7 @@ export function initCipherGameState(players: Player[]): CipherGameState {
   return {
     phase: 'ENCRYPTING',
     roundNumber: 1,
+    consensusMode,
     activeTeamTurn: 'white',
     whiteTeam: updatedWhite,
     blackTeam: updatedBlack,
@@ -487,7 +562,8 @@ export function reduceCipherAction(
       let resolvedGuess: [number, number, number] | undefined;
       let updatedTurn: RoundTurn = { ...baseTurn };
 
-      if (action.voterId && eligibleIds.length > 1) {
+      const isVotingMode = current.consensusMode === 'voting';
+      if (isVotingMode && action.voterId && eligibleIds.length > 1) {
         const votes = { ...(baseTurn.interceptVotes || {}), [action.voterId]: action.guess };
         const result = tallyVotes(votes, eligibleIds);
         if (result.status === 'pending') {
@@ -508,6 +584,12 @@ export function reduceCipherAction(
           };
           resolvedGuess = result.winner;
         }
+      } else if (!isVotingMode && action.voterId) {
+        const designatedId = getActiveDesignatedGuesserId(players, opposingTeam, 'intercept', baseTurn);
+        if (designatedId && action.voterId !== designatedId) {
+          return current; // Only the designated rotating guesser can submit in rotating mode
+        }
+        resolvedGuess = action.guess;
       } else {
         resolvedGuess = action.guess;
       }
@@ -615,7 +697,8 @@ export function reduceCipherAction(
       let resolvedGuess: [number, number, number] | undefined;
       let updatedTurn: RoundTurn = { ...baseTurn };
 
-      if (action.voterId && eligibleIds.length > 1) {
+      const isVotingMode = current.consensusMode === 'voting';
+      if (isVotingMode && action.voterId && eligibleIds.length > 1) {
         const votes = { ...(baseTurn.decryptVotes || {}), [action.voterId]: action.guess };
         const result = tallyVotes(votes, eligibleIds);
         if (result.status === 'pending') {
@@ -636,6 +719,12 @@ export function reduceCipherAction(
           };
           resolvedGuess = result.winner;
         }
+      } else if (!isVotingMode && action.voterId) {
+        const designatedId = getActiveDesignatedGuesserId(players, targetTeam, 'decrypt', baseTurn);
+        if (designatedId && action.voterId !== designatedId) {
+          return current; // Only the designated rotating guesser can submit in rotating mode
+        }
+        resolvedGuess = action.guess;
       } else {
         resolvedGuess = action.guess;
       }
@@ -753,7 +842,7 @@ export function reduceCipherAction(
     }
 
     case 'RESET_CIPHER': {
-      return initCipherGameState(players);
+      return initCipherGameState(players, current.consensusMode || 'rotating');
     }
 
     default:

@@ -690,6 +690,22 @@ export const LobbyView: React.FC = () => {
                   </label>
                 )}
 
+                {roomSettings.gameId === 'cipher' && (
+                  <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[#1f2022]">
+                    <span>Guessing:</span>
+                    <select
+                      value={roomSettings.cipherConsensusMode || 'rotating'}
+                      onChange={(e) =>
+                        updateSettings({ cipherConsensusMode: e.target.value as 'rotating' | 'voting' })
+                      }
+                      className="input-print px-2 py-1 text-xs font-bold"
+                    >
+                      <option value="rotating">Rotating Guesser + Team Chat</option>
+                      <option value="voting">Majority Vote + Team Chat</option>
+                    </select>
+                  </label>
+                )}
+
                 {roomSettings.gameId === 'sketch' && (
                   <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[#1f2022]">
                     <span>Mode:</span>
