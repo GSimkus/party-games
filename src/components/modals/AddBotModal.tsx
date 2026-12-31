@@ -172,7 +172,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                   ? 'e.g. Sherlock or Gemini Flash'
                   : botType === 'local'
                   ? 'Local AI (bge-small)'
-                  : 'Rando (Chaos)'
+                  : 'Guess Goblin (Chaos)'
               }
               className="input-print w-full px-3.5 py-2.5 text-sm font-semibold"
             />

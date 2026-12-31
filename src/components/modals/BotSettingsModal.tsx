@@ -298,7 +298,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
           <div className="p-3 rounded bg-[#fceae7] border-[1.5px] border-[#c83e2b]/50 flex flex-col gap-1">
             <span className="font-mono text-[11px] font-bold text-[#8d2416] inline-flex items-center gap-1.5">
               <Dices className="w-3.5 h-3.5" />
-              Chaos Bot (&ldquo;Rando&rdquo;)
+              Chaos Bot (&ldquo;Guess Goblin&rdquo;)
             </span>
             <p className="font-mono text-[10px] text-[#6d322a]">
               No key needed — plays purely on luck with deadpan excuses.

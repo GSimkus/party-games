@@ -1144,7 +1144,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ? `Gemini (${cleanModelName})`
         : type === 'local'
         ? 'Local AI (bge-small)'
-        : 'Rando (Chaos)';
+        : 'Guess Goblin (Chaos)';
 
     const newBot: Player = {
       id: botId,

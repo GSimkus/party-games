@@ -200,7 +200,7 @@ Schema:
       };
     }
 
-    // Chaos ("Rando")
+    // Chaos ("Guess Goblin")
     const strokes = buildChaosDoodle();
     return {
       strokes,
@@ -226,9 +226,9 @@ Schema:
         try {
           const prompt =
             mode === 'bluff'
-              ? `Look at this player's quick sketch from a Drawful-style party game. Invent ONE funny, plausible fake prompt (3 to 7 words) that could trick other players into voting for it. Do not explain it. Do not repeat: ${excludeTexts.slice(0, 5).join(', ')}.
+              ? `Look at this player's quick sketch from a bluff-and-vote party game. Invent ONE funny, plausible fake prompt (3 to 7 words) that could trick other players into voting for it. Do not explain it. Do not repeat: ${excludeTexts.slice(0, 5).join(', ')}.
 Return JSON: { "text": "<3-7 word funny bluff>" }`
-              : `Look at this quick sketch from a Telephone Pictionary game. Guess literally and humorously what it shows in 3 to 7 words.
+              : `Look at this quick sketch from a drawing-chain party game. Guess literally and humorously what it shows in 3 to 7 words.
 Return JSON: { "text": "<3-7 word caption>" }`;
 
           const res = await callGeminiVisionJson<any>(

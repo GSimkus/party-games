@@ -23,7 +23,7 @@ export const DEFAULT_SPECTRUM_CARDS: SpectrumCard[] = [
   { id: '19', left: 'Trivial', right: 'Important', category: 'General' },
   { id: '20', left: 'Low calorie', right: 'High calorie', category: 'Food' },
 
-  // Authentic Wavelength Non-Antonym & Color Spectrums
+  // Non-Antonym & Color Spectrums
   { id: '21', left: 'Blue', right: 'Green', category: 'Colors' },
   { id: '22', left: 'Red', right: 'Orange', category: 'Colors' },
   { id: '23', left: 'Yellow', right: 'Green', category: 'Colors' },

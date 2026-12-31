@@ -554,7 +554,7 @@ export const LobbyView: React.FC = () => {
                 SKETCH
               </h2>
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#5b564b] mt-2">
-                Scribblish chains &amp; Drawful bluffs
+                Tele-Pics chains &amp; Sketchy bluffs
               </p>
             </div>
           </button>
@@ -577,7 +577,7 @@ export const LobbyView: React.FC = () => {
                     type="button"
                     onClick={() => addBot('chaos')}
                     className="btn-stamp bg-[#fceae7] text-[#8d2416] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
-                    title="Add Chaos Bot (Rando)"
+                    title="Add Chaos Bot (Guess Goblin)"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <Dices className="w-3.5 h-3.5" />
@@ -643,9 +643,9 @@ export const LobbyView: React.FC = () => {
                       }
                       className="input-print px-2 py-1 text-xs font-bold"
                     >
-                      <option value="scribblish_finale">Scribblish + Drawful Finale</option>
-                      <option value="scribblish">Scribblish Classic</option>
-                      <option value="drawful">Drawful Quick-Play</option>
+                      <option value="scribblish_finale">Tele-Pics + Bluff</option>
+                      <option value="scribblish">Tele-Pics Classic</option>
+                      <option value="drawful">Sketchy Bluff</option>
                     </select>
                   </label>
                 )}

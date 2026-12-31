@@ -1,77 +1,59 @@
-# 🧠 Brainwave: WebRTC Party Game Platform
+# Simkus Games — Peer-to-Peer Party Game Suite
 
-A zero-backend, statically hosted multiplayer party game web application running over peer-to-peer WebRTC (via PeerJS and STUN). Designed for group play under the same roof or within the same city, supporting both personal smartphone controllers and an optional "Jackbox-style" TV / Shared Screen display mode.
-
----
-
-## 🎮 Included Games
-
-### 1. 🎯 Spectrum (*Wavelength* / *Top Ten* inspired)
-* **Mechanics**:
-  * Rotating **Clue-Giver** secretly receives a target position ($0$ to $100$) and a spectrum prompt (e.g. *Plain vs. Fancy*, *Cold vs. Hot*, *Safe vs. Dangerous*).
-  * Clue-Giver submits a short clue hint (e.g. *"Cupcake"* for 38 on Plain to Fancy).
-  * **Guessers** dial their needle on an analog radial dial and lock in their guesses.
-  * **Dramatic Reveal**: The secret target visor rotates open with sound effects!
-* **Consensus & Accuracy Scoring**:
-  * **Guesser Score**: Proximity to target ($100$ pts for Bullseye $\pm 2.5$, $75$ pts for Inner Ring, $40$ pts for Mid, $15$ pts for Outer Rim).
-  * **Clue-Giver Score**: Evaluated on both accuracy (mean of guesses $\bar{g}$ compared to target $T$) and consensus tightness (penalized for high standard deviation $\sigma$ among players).
-
-### 2. 🕵️‍♂️ Cipher (*Decrypto* inspired)
-* **Mechanics**:
-  * Two teams (**White Team** vs. **Black Team**).
-  * Each team receives 4 secret base keywords (e.g. `1: Moon`, `2: Coffee`, `3: Library`, `4: Bicycle`). Keywords are strictly visible only to your own team members!
-  * Each round, an **Encryptor** receives a 3-digit secret code permutation (e.g. `2 - 4 - 1`) and enters 3 public clues.
-  * **Simultaneous Interception & Decryption**:
-    * **Opponents**: Inspect past clues across rounds in their digital notebook and attempt to intercept the 3-digit code.
-    * **Teammates**: Consult their secret keywords and decode the code.
-  * **Tokens & Victory**:
-    * Correct Intercept: **+1 Interception Token** (2 Interception tokens = **Win**).
-    * Failed Decrypt: **+1 Miscommunication Token** (2 Miscommunication tokens = **Loss**).
+A zero-backend, statically hosted multiplayer party game web app running over peer-to-peer WebRTC (via PeerJS and STUN). Supports personal smartphone controllers (with phone-only playtesting), host wake lock, free on-device Local AI (`bge-small-en-v1.5`), optional BYOK Gemini 4 bots, and a living-room TV / shared-screen display mode.
 
 ---
 
-## 📺 Play Modes
+## Included Games
 
-1. **📱 Phone Controller**:
-   * Mobile-first responsive UI.
-   * Fine-tune buttons and touch-drag dial.
-   * Confidential data (secret numbers and keywords) stays strictly on your personal screen.
-2. **📺 Jackbox-Style Shared TV Display**:
-   * Open on a living room TV, Chromecast, or projector.
-   * Prominent room code and large QR code in the lobby.
-   * Giant animated radial dial, public clue cards, and round summary statistics.
-   * Zero secret data shown on the TV.
+### 1. Spectrum *(analog dial party game)*
+- Rotating **Clue-Giver** sees a secret target (`0–100`) on a two-pole prompt (e.g. *Plain vs. Fancy*) and gives a concise clue.
+- **Guessers** turn the radial dial and lock in before the visor swings open.
+- Includes cumulative standings and optional blind guessing.
+
+### 2. Cipher *(4-keyword code deduction)*
+- Two teams (**White** vs. **Black**), each with 4 secret base keywords.
+- Rotating **Encryptor** gives 3 ordered clues for a secret 3-digit code; teammates decrypt while opponents try to intercept using past clue logs.
+- Manila dossier and Dark Desk themes, plus thumb-friendly mobile folder tabs.
+
+### 3. Sketch *(Tele-Pics chains & Sketchy Bluff)*
+- **Tele-Pics + Bluff** *(default)*: auto-dealt prompt → draw → caption → draw → fake-title bluff → vote → animated chain reveal.
+- **Tele-Pics Classic**: pure pass-and-draw chain reveal.
+- **Sketchy Bluff**: fast one-turn sketch + bluff + vote round.
+- Canvas supports 7 boardgame-ink colors, 3 pen sizes, Eraser, Undo, Clear, and animated stroke-by-stroke replay.
 
 ---
 
-## 🚀 Quick Start (Local Development)
+## AI & Bot Options
+- **Guess Goblin (Chaos):** Instant zero-key fallback bot with random answers and excuses (also powers the **`Answer for me`** and Host **`Chaos-fill waiting`** buttons).
+- **Local AI (`bge-small-en-v1.5`):** Free, ~33 MB lazy-loaded on-device model cached once in the host browser for guessing, dynamic clue-picking, and procedural vector doodles.
+- **Gemini 4 (BYOK):** Optional API key stored **only in your browser's `localStorage`** (`bw_gemini_api_key`). Supports separate **Default / Guessing** vs. **Clue / Drawing / Vision** models, adaptive `thinkingLevel` defaults, and automatic step-down retry on timeout.
+
+---
+
+## Local Development
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Run test suites
 npm test
-
-# 3. Start local development server
 npm run dev
 ```
 
-Open `http://localhost:3000` in your browser. Open multiple browser tabs (or phone on same Wi-Fi) to test multiplayer interactions!
+---
+
+## Deployment (Cloudflare Workers Static Assets)
+
+Built with Vite 7 and `@cloudflare/vite-plugin` using `cloudflare.config.ts`:
+
+```bash
+npm run build
+npx cf deploy --dry-run
+```
 
 ---
 
-## 🌐 Free Static Deployment
+## Brand, Attribution & License
 
-Because Brainwave has **zero backend server requirements**, you can deploy it for free:
-
-### GitHub Pages
-1. Build the production bundle:
-   ```bash
-   npm run build
-   ```
-2. Deploy the `dist` directory to your `gh-pages` branch.
-
-### Cloudflare Pages / Vercel / Netlify
-* **Build Command**: `npm run build`
-* **Output Directory**: `dist`
+- **Branding Separation:** Display branding lives solely in [`src/config/brand.ts`](src/config/brand.ts) (`BRAND`), decoupled from functional/network constants (`APP_PROTOCOL`).
+- **Inspired By / Non-Affiliation:** These are original digital implementations inspired by classic tabletop and parlor game genres (analog spectrum guessing, keyword code deduction, pass-and-draw chains, and bluff-and-vote captioning). This project is not affiliated with, sponsored by, or endorsed by any commercial board-game publisher.
+- **Code License:** Licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)** (personal, educational, and noncommercial use permitted; commercial rights reserved by the author). The **`Simkus Games`** name and custom prompt/card content remain separate from the software license.

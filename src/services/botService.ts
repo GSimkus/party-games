@@ -26,7 +26,7 @@ const CHAOS_EXCUSES = [
   'I consulted the ancient tea leaves of my circuit board.',
   'Calculated via quantum coin flip.',
   'Honestly, it just felt right.',
-  'I channeled my inner Rando Cardrissian.',
+  'I channeled my inner Guess Goblin.',
   '42 was taken, so I picked this.',
   'I asked a magic 8-ball and it said "Outlook hazy".',
   'A butterfly flapped its wings in Brazil and nudged my cursor.',
@@ -328,7 +328,7 @@ Respond with a JSON object in this exact schema:
       }
     }
 
-    // Otherwise: Chaos Bot ("Rando")
+    // Otherwise: Chaos Bot ("Guess Goblin")
     return this.generateChaosGuess();
   }
 
@@ -342,7 +342,7 @@ Respond with a JSON object in this exact schema:
     const excuse = CHAOS_EXCUSES[Math.floor(Math.random() * CHAOS_EXCUSES.length)];
     return {
       guess,
-      reasoning: excuse
+      reasoning: `Guess Goblin: ${excuse}`
     };
   }
 
@@ -404,11 +404,11 @@ Respond with JSON in this schema:
     // Chaos fallback clue
     const clue = CHAOS_CLUES[Math.floor(Math.random() * CHAOS_CLUES.length)];
     const excuse = CHAOS_CLUE_EXCUSES[Math.floor(Math.random() * CHAOS_CLUE_EXCUSES.length)];
-    return { clue, reasoning: excuse };
+    return { clue, reasoning: `Guess Goblin: ${excuse}` };
   }
 
   // ==========================================
-  // Cipher (Decrypto) Bot Functions
+  // Cipher Bot Functions
   // ==========================================
 
   public async generateCipherClues(
@@ -427,7 +427,7 @@ Respond with JSON in this schema:
       } catch {
         return {
           clues: getRandomChaosClues(),
-          reasoning: 'Local AI fell back to random chaos clues.'
+          reasoning: 'Guess Goblin: Local AI fell back to random chaos clues.'
         };
       }
     }
@@ -438,7 +438,7 @@ Respond with JSON in this schema:
         const word2 = keywords[secretCode[1]] || `Word #${secretCode[1]}`;
         const word3 = keywords[secretCode[2]] || `Word #${secretCode[2]}`;
 
-        const prompt = `You are giving clues in the deduction party game Cipher (Decrypto).
+        const prompt = `You are giving clues in Cipher, a 4-keyword code deduction party game.
 Your team's 4 secret keywords are:
 1: ${keywords[1]}
 2: ${keywords[2]}
@@ -488,7 +488,7 @@ Respond with JSON in this schema:
 
     return {
       clues: getRandomChaosClues(),
-      reasoning: 'Rando rolled dice and picked words out of a cosmic hat.'
+      reasoning: 'Guess Goblin: rolled dice and picked words out of a cosmic hat.'
     };
   }
 
@@ -507,14 +507,14 @@ Respond with JSON in this schema:
       } catch {
         return {
           guess: getRandomDistinctDigits(),
-          reasoning: 'Local AI fell back to random guess.'
+          reasoning: 'Guess Goblin: Local AI fell back to random guess.'
         };
       }
     }
 
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
-        const prompt = `You are decrypting your teammate's code in Cipher (Decrypto).
+        const prompt = `You are decrypting your teammate's code in Cipher, a 4-keyword code deduction party game.
 Your team's 4 secret keywords are:
 1: ${keywords[1]}
 2: ${keywords[2]}
@@ -557,7 +557,7 @@ Respond with JSON in this schema:
 
     return {
       guess: getRandomDistinctDigits(),
-      reasoning: 'Rando made a wild guess into the ether.'
+      reasoning: 'Guess Goblin: made a wild guess into the ether.'
     };
   }
 
@@ -576,7 +576,7 @@ Respond with JSON in this schema:
       } catch {
         return {
           guess: getRandomDistinctDigits(),
-          reasoning: 'Local AI fell back to random intercept.'
+          reasoning: 'Guess Goblin: Local AI fell back to random intercept.'
         };
       }
     }
@@ -587,7 +587,7 @@ Respond with JSON in this schema:
           .map(slot => `Slot ${slot}: ${clueHistory[slot]?.length ? clueHistory[slot].join(', ') : '(no clues yet)'}`)
           .join('\n');
 
-        const prompt = `You are attempting to intercept the opponent's secret code in Cipher (Decrypto).
+        const prompt = `You are attempting to intercept the opponent's secret code in Cipher, a 4-keyword code deduction party game.
 You do not know their secret keywords, but you know their past clues:
 ${historySummary}
 
@@ -627,7 +627,7 @@ Respond with JSON in this schema:
 
     return {
       guess: getRandomDistinctDigits(),
-      reasoning: 'Rando intercepted on pure intuition.'
+      reasoning: 'Guess Goblin: intercepted on pure intuition.'
     };
   }
 

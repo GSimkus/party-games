@@ -33,9 +33,9 @@ import {
 } from './sketchLogic';
 
 const MODE_LABELS: Record<SketchMode, string> = {
-  scribblish_finale: 'Scribblish + Finale',
-  scribblish: 'Scribblish Classic',
-  drawful: 'Drawful Quick-Play'
+  scribblish_finale: 'Tele-Pics + Bluff',
+  scribblish: 'Tele-Pics Classic',
+  drawful: 'Sketchy Bluff'
 };
 
 export const SketchGame: React.FC = () => {
@@ -354,7 +354,7 @@ export const SketchGame: React.FC = () => {
         <div className="card-print bg-[#faf6ec] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
           <span className="stamp-badge text-[10px] bg-[#c83e2b] text-[#faf6ec] px-2 py-0.5 inline-flex items-center gap-1">
             <Sparkles className="w-3 h-3" />
-            <span>Drawful Finale &bull; Drawing {sketchState.activeChainIndex + 1}/{totalChains}</span>
+            <span>Bluff Finale &bull; Drawing {sketchState.activeChainIndex + 1}/{totalChains}</span>
           </span>
           <span className="font-mono text-xs font-semibold text-[#5b564b]">
             Bluffs: <strong className="text-[#1f2022]">{bluffCount}/{expected.length}</strong>
@@ -720,9 +720,9 @@ export const SketchGame: React.FC = () => {
               className="input-print px-2.5 py-1.5 font-mono text-xs font-bold"
               aria-label="Sketch mode"
             >
-              <option value="scribblish_finale">Scribblish + Finale</option>
-              <option value="scribblish">Scribblish Classic</option>
-              <option value="drawful">Drawful Quick-Play</option>
+              <option value="scribblish_finale">Tele-Pics + Bluff</option>
+              <option value="scribblish">Tele-Pics Classic</option>
+              <option value="drawful">Sketchy Bluff</option>
             </select>
             <button
               type="button"
