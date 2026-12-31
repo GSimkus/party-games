@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Gamepad2, Gauge, LogOut, MessageSquareQuote, Radio } from 'lucide-react';
+import { Check, Gamepad2, Gauge, LogOut, MessageSquareQuote, Pencil, Radio } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
+import { SketchCanvas } from '../../games/sketch/SketchCanvas';
+import { getCurrentStepKind, getLastDrawingEntry } from '../../games/sketch/sketchLogic';
 import type { CipherTheme } from '../../App';
 
 interface TvDisplayStageProps {
@@ -17,6 +19,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     roomSettings,
     spectrumState,
     cipherState,
+    sketchState,
     disconnect
   } = useNetwork();
 
@@ -37,16 +40,17 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
 
   const activePlayers = players.filter(p => p.role === 'player' && p.connected);
   const isCipher = roomSettings.gameId === 'cipher';
+  const isSketch = roomSettings.gameId === 'sketch';
 
   const surfaceClass = isCipher
     ? cipherTheme === 'dark'
       ? 'tex-dossier-dark cipher-theme cipher-dark'
       : 'tex-paper cipher-theme'
+    : isSketch
+    ? 'tex-sketch text-[#1f2022]'
     : 'tex-felt text-[#f6efe1]';
 
-  const railBg = isCipher
-    ? 'c-card'
-    : 'card-rail';
+  const railBg = isCipher ? 'c-card' : 'card-rail';
 
   return (
     <div className={`min-h-screen flex flex-col justify-between p-5 md:p-8 select-none overflow-hidden ${surfaceClass}`}>
@@ -55,6 +59,8 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
         <div className="flex items-center gap-3">
           {isCipher ? (
             <Radio className="w-7 h-7 text-[#c83e2b]" strokeWidth={2.4} />
+          ) : isSketch ? (
+            <Pencil className="w-7 h-7 text-[#2b5b6c]" strokeWidth={2.4} />
           ) : (
             <Gauge className="w-7 h-7 text-[#c96a42]" strokeWidth={2.4} />
           )}
@@ -66,7 +72,11 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               </span>
             </h1>
             <p className="font-mono text-[11px] uppercase tracking-wider opacity-65 mt-0.5">
-              {isCipher ? 'Cipher Decryption Dossier' : 'Spectrum Analog Dial'}
+              {isCipher
+                ? 'Cipher Decryption Dossier'
+                : isSketch
+                ? 'Sketchpad Chain & Finale'
+                : 'Spectrum Analog Dial'}
             </p>
           </div>
         </div>
@@ -250,6 +260,71 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                 </h2>
                 <p className="font-mono text-xs opacity-70 mt-1">
                   Waiting for host to open the dossier...
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+        {/* Sketch TV Stage */}
+        {roomSettings.gameId === 'sketch' && (
+          <div className="w-full max-w-4xl flex flex-col items-center gap-5">
+            {sketchState ? (
+              sketchState.phase === 'STEP_ACTIVE' ? (
+                <div className="card-print-lg bg-[#faf6ec] px-10 py-8 text-center flex flex-col items-center gap-3">
+                  <Pencil className="w-10 h-10 text-[#2b5b6c]" strokeWidth={2.2} />
+                  <h2 className="font-display text-4xl font-extrabold uppercase tracking-wider text-[#1f2022]">
+                    {getCurrentStepKind(sketchState) === 'draw'
+                      ? 'Eyes On Your Phones — Draw!'
+                      : 'Time To Caption!'}
+                  </h2>
+                  <p className="font-mono text-sm text-[#5b564b]">
+                    Step {sketchState.currentStepIndex + 1} / {sketchState.stepSchedule.length} &bull;{' '}
+                    <strong>{Object.keys(sketchState.stepSubmitted).length}</strong> / {sketchState.chains.length} submitted
+                  </p>
+                </div>
+              ) : (
+                <div className="w-full max-w-2xl flex flex-col gap-3">
+                  <div className="card-print bg-[#faf6ec] px-4 py-2 text-center font-mono text-xs font-bold uppercase tracking-wider text-[#1f2022]">
+                    {sketchState.phase === 'FINALE_BLUFF' && 'Write Your Best Bluff'}
+                    {sketchState.phase === 'FINALE_VOTE' && 'Vote For The Original Prompt'}
+                    {sketchState.phase === 'FINALE_REVEAL' && 'The Truth Revealed!'}
+                    {sketchState.phase === 'CHAIN_REVEAL' &&
+                      `Chain #${sketchState.activeChainIndex + 1} Complete`}
+                  </div>
+                  <SketchCanvas
+                    strokes={
+                      getLastDrawingEntry(sketchState.chains[sketchState.activeChainIndex])?.strokes || []
+                    }
+                    readOnly
+                    replay
+                    replayDurationMs={1600}
+                  />
+                  {(sketchState.phase === 'FINALE_VOTE' || sketchState.phase === 'FINALE_REVEAL') && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {sketchState.chains[sketchState.activeChainIndex].voteOptions.map((opt) => (
+                        <div
+                          key={opt.id}
+                          className={`p-3 rounded-md border-2 text-center font-display text-2xl font-bold uppercase ${
+                            sketchState.phase === 'FINALE_REVEAL' && opt.isTruth
+                              ? 'bg-[#e8f2ee] border-[#2e6f56] text-[#1f4d43]'
+                              : 'bg-[#faf6ec] border-[#1f2022] text-[#1f2022]'
+                          }`}
+                        >
+                          {opt.text}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="card-print-lg bg-[#faf6ec] px-10 py-10 text-center">
+                <Pencil className="w-12 h-12 mx-auto mb-3 text-[#2b5b6c]" strokeWidth={2} />
+                <h2 className="font-display text-4xl font-extrabold uppercase tracking-wider text-[#1f2022]">
+                  Ready to Play Sketch
+                </h2>
+                <p className="font-mono text-xs text-[#5b564b] mt-1">
+                  Waiting for the host to deal prompts...
                 </p>
               </div>
             )}

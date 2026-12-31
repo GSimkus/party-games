@@ -11,12 +11,12 @@ interface AddBotModalProps {
 }
 
 const MODEL_PRESETS = [
-  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview (Default & Latest)' },
-  { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash' },
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (High Intelligence)' },
-  { id: 'gemini-2.0-pro-exp', label: 'Gemini 2.0 Pro Experimental' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Recommended Default)' },
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon (High-Performance Reasoning)' },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Heavy-Duty Reasoning)' },
+  { id: 'gemini-4-argon', label: 'Gemini 4 Argon (Core Tier)' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Fast & Efficient)' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Budget)' },
   { id: 'custom', label: 'Custom Model ID...' }
 ];
 
@@ -48,7 +48,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
 }) => {
   const [botType, setBotType] = useState<BotType>('gemini');
   const [name, setName] = useState<string>('');
-  const [selectedModel, setSelectedModel] = useState<string>(defaultModel || 'gemini-3-flash-preview');
+  const [selectedModel, setSelectedModel] = useState<string>(defaultModel || 'gemini-4-hydrogen');
   const [customModel, setCustomModel] = useState<string>('');
   const [systemPrompt, setSystemPrompt] = useState<string>('');
   const [team, setTeam] = useState<TeamId>('white');
@@ -183,7 +183,7 @@ export const AddBotModal: React.FC<AddBotModalProps> = ({
                     type="text"
                     value={customModel}
                     onChange={(e) => setCustomModel(e.target.value)}
-                    placeholder="e.g. gemini-3-flash-preview"
+                    placeholder="e.g. gemini-4-hydrogen"
                     className="input-print w-full mt-2 px-3.5 py-2 text-xs font-mono"
                   />
                 )}

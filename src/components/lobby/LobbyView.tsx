@@ -25,6 +25,7 @@ import {
 import { useNetwork } from '../../network/NetworkContext';
 import { generateRoomCode } from '../../network/peerService';
 import { PlayerRole, TeamId } from '../../types/network';
+import { SketchMode } from '../../types/sketch';
 import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
 import { localBotService, LocalBotState } from '../../services/localBotService';
@@ -78,6 +79,22 @@ const CipherBoxArt: React.FC = () => (
       <rect x="-24" y="-24" width="48" height="48" rx="10" fill="#f3ede0" stroke="#1a1b19" strokeWidth="2" />
       <circle cx="0" cy="0" r="17" fill="#c83e2b" stroke="#1a1b19" strokeWidth="2" />
       <circle cx="-5" cy="-5" r="4.5" fill="#fff" opacity="0.38" />
+    </g>
+  </svg>
+);
+
+const SketchBoxArt: React.FC = () => (
+  <svg className="w-full h-36 md:h-44" viewBox="0 0 360 185" aria-hidden="true">
+    <rect x="26" y="16" width="308" height="154" rx="10" fill="#fffdf8" stroke="#1f2022" strokeWidth="3.5" />
+    <path d="M26 56 H334 M26 96 H334 M26 136 H334 M96 16 V170 M166 16 V170 M236 16 V170 M306 16 V170" stroke="#2b5b6c" strokeWidth="0.9" opacity="0.22" />
+    <path d="M72 126 C92 70, 146 68, 174 106 S246 138, 266 78" fill="none" stroke="#c83e2b" strokeWidth="6" strokeLinecap="round" />
+    <path d="M88 52 L106 34 L124 52 Z" fill="#d9a441" stroke="#1f2022" strokeWidth="2.5" strokeLinejoin="round" />
+    <circle cx="248" cy="54" r="16" fill="#2b5b6c" stroke="#1f2022" strokeWidth="2.5" />
+    <g transform="translate(242,118) rotate(-28)">
+      <rect x="-42" y="-7" width="70" height="14" rx="2" fill="#d9a441" stroke="#1f2022" strokeWidth="2.5" />
+      <polygon points="28,-7 46,0 28,7" fill="#faf6ec" stroke="#1f2022" strokeWidth="2.5" strokeLinejoin="round" />
+      <polygon points="39,-3 46,0 39,3" fill="#1f2022" />
+      <rect x="-52" y="-7" width="10" height="14" rx="2" fill="#c96a42" stroke="#1f2022" strokeWidth="2.5" />
     </g>
   </svg>
 );
@@ -153,8 +170,8 @@ export const LobbyView: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() && role !== 'spectator_tv') return;
-    const finalName = role === 'spectator_tv' ? 'Living Room TV' : name.trim();
+    const finalName =
+      role === 'spectator_tv' ? 'Living Room TV' : name.trim() || 'Host';
     const code = inputRoomCode.trim() || generateRoomCode();
 
     await createRoom(code, {
@@ -168,9 +185,9 @@ export const LobbyView: React.FC = () => {
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() && role !== 'spectator_tv') return;
     if (!inputRoomCode.trim()) return;
-    const finalName = role === 'spectator_tv' ? 'Spectator TV' : name.trim();
+    const finalName =
+      role === 'spectator_tv' ? 'Spectator TV' : name.trim() || 'Player';
 
     await joinRoom(inputRoomCode.trim().toUpperCase(), {
       name: finalName,
@@ -215,7 +232,7 @@ export const LobbyView: React.FC = () => {
                 </span>
               </div>
               <p className="font-mono text-[11px] uppercase tracking-widest text-[#5b564b] font-medium">
-                Spectrum &bull; Cipher &bull; Peer-to-Peer Tabletop
+                Spectrum &bull; Cipher &bull; Sketch &bull; P2P Tabletop
               </p>
             </div>
 
@@ -337,7 +354,7 @@ export const LobbyView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleJoin}
-                  disabled={!inputRoomCode.trim() || (!name.trim() && role !== 'spectator_tv')}
+                  disabled={!inputRoomCode.trim()}
                   className="btn-stamp bg-[#2b5b6c] text-[#faf6ec] px-5 py-2.5 text-base"
                 >
                   Join
@@ -355,7 +372,6 @@ export const LobbyView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCreate}
-                disabled={!name.trim() && role !== 'spectator_tv'}
                 className="btn-stamp w-full py-3 bg-[#d9a441] text-[#1f2022] text-xl"
               >
                 Create New Room
@@ -422,8 +438,8 @@ export const LobbyView: React.FC = () => {
           </button>
         </header>
 
-        {/* Two Physical Game Boxes */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Three Physical Game Boxes */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* SPECTRUM BOX */}
           <button
             type="button"
@@ -499,6 +515,44 @@ export const LobbyView: React.FC = () => {
               </p>
             </div>
           </button>
+
+          {/* SKETCH BOX */}
+          <button
+            type="button"
+            disabled={!isHost}
+            onClick={() => isHost && updateSettings({ gameId: 'sketch' })}
+            className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
+              roomSettings.gameId === 'sketch'
+                ? 'bg-[#fffdf8] text-[#1f2022] border-[#2b5b6c] shadow-[6px_6px_0_#2b5b6c] -translate-y-0.5'
+                : 'bg-[#fffdf8] text-[#1f2022] border-[#1f2022] shadow-[5px_5px_0_#0f100e] opacity-80 hover:opacity-100 hover:-translate-y-0.5'
+            } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
+          >
+            <div className="w-full flex items-center justify-between mb-1">
+              <span
+                className={`stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] ${
+                  roomSettings.gameId === 'sketch'
+                    ? 'bg-[#2b5b6c] text-[#faf6ec] border-[#1f2022]'
+                    : 'bg-[#ede5d4] text-[#5b564b] border-[#1f2022]'
+                }`}
+              >
+                {roomSettings.gameId === 'sketch' ? 'SELECTED' : 'SELECT BOX'}
+              </span>
+              <span className="stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] border-[#1f2022] bg-[#f4efe4]">
+                2–10 PLAYERS
+              </span>
+            </div>
+
+            <SketchBoxArt />
+
+            <div className="text-center mt-1">
+              <h2 className="font-display text-5xl md:text-6xl font-extrabold leading-none tracking-wider">
+                SKETCH
+              </h2>
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#5b564b] mt-2">
+                Scribblish chains &amp; Drawful bluffs
+              </p>
+            </div>
+          </button>
         </section>
 
         {/* Players Strip + Launch Control */}
@@ -571,6 +625,23 @@ export const LobbyView: React.FC = () => {
                       onChange={(e) => updateSettings({ blindGuessing: e.target.checked })}
                       className="w-4 h-4 accent-[#c96a42] rounded cursor-pointer"
                     />
+                  </label>
+                )}
+
+                {roomSettings.gameId === 'sketch' && (
+                  <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[#1f2022]">
+                    <span>Mode:</span>
+                    <select
+                      value={roomSettings.sketchMode || 'scribblish_finale'}
+                      onChange={(e) =>
+                        updateSettings({ sketchMode: e.target.value as SketchMode })
+                      }
+                      className="input-print px-2 py-1 text-xs font-bold"
+                    >
+                      <option value="scribblish_finale">Scribblish + Drawful Finale</option>
+                      <option value="scribblish">Scribblish Classic</option>
+                      <option value="drawful">Drawful Quick-Play</option>
+                    </select>
                   </label>
                 )}
               </div>
@@ -733,7 +804,12 @@ export const LobbyView: React.FC = () => {
                   disabled={playableCount < 1}
                   className="btn-stamp bg-[#d9a441] text-[#1f2022] px-8 py-3 text-xl"
                 >
-                  Start {roomSettings.gameId === 'spectrum' ? 'Spectrum' : 'Cipher'}
+                  Start{' '}
+                  {roomSettings.gameId === 'spectrum'
+                    ? 'Spectrum'
+                    : roomSettings.gameId === 'sketch'
+                    ? 'Sketch'
+                    : 'Cipher'}
                 </button>
               ) : (
                 <span className="font-mono text-xs text-[#5b564b] bg-[#ede5d4] border border-dashed border-[#7d7564] px-3 py-2 rounded">

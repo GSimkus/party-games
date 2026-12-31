@@ -1,0 +1,232 @@
+import { BotType } from '../types/network';
+import { SketchStroke } from '../types/sketch';
+import { buildChaosDoodle, buildProceduralDoodle } from '../games/sketch/doodleLibrary';
+import { CHAOS_CAPTIONS, getDecoyBluffs } from '../games/sketch/sketchPrompts';
+import { renderStrokesToWebP } from '../games/sketch/SketchCanvas';
+import { DEFAULT_GEMINI_MODEL, botService } from './botService';
+
+function stripDataUrlPrefix(dataUrl: string): { mimeType: string; data: string } | null {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], data: match[2] };
+}
+
+async function callGeminiVisionJson<T>(
+  prompt: string,
+  imageDataUrl: string,
+  apiKey: string,
+  model: string = DEFAULT_GEMINI_MODEL,
+  systemPrompt?: string
+): Promise<T> {
+  const parsed = stripDataUrlPrefix(imageDataUrl);
+  if (!parsed) throw new Error('Invalid drawing image data.');
+
+  const formattedModel = model.startsWith('models/') ? model : `models/${model}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/${formattedModel}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+
+  const body: any = {
+    contents: [
+      {
+        parts: [
+          { text: prompt },
+          { inline_data: { mime_type: parsed.mimeType, data: parsed.data } }
+        ]
+      }
+    ],
+    generationConfig: {
+      response_mime_type: 'application/json',
+      temperature: 0.85
+    }
+  };
+
+  if (systemPrompt?.trim()) {
+    body.systemInstruction = { parts: [{ text: systemPrompt.trim() }] };
+  }
+
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`Gemini Vision error (${response.status}): ${errText.slice(0, 120)}`);
+      }
+
+      const data = await response.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const contentParts = parts.filter((p: any) => !p.thought && typeof p.text === 'string');
+      let cleanText =
+        contentParts.length > 0
+          ? contentParts.map((p: any) => p.text).join('\n').trim()
+          : (parts[0]?.text || '').trim();
+
+      if (cleanText.startsWith('```')) {
+        cleanText = cleanText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      }
+      try {
+        return JSON.parse(cleanText) as T;
+      } catch {
+        const match = cleanText.match(/\{[\s\S]*\}/);
+        if (match) return JSON.parse(match[0]) as T;
+        throw new Error(`Invalid Vision JSON: ${cleanText.slice(0, 80)}`);
+      }
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      lastError = err;
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+  throw lastError || new Error('Gemini Vision failed.');
+}
+
+function normalizeGeminiStrokes(raw: any): SketchStroke[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: SketchStroke[] = [];
+  for (const item of raw.slice(0, 32)) {
+    const ptsRaw = item?.pts;
+    if (!Array.isArray(ptsRaw) || ptsRaw.length < 2) continue;
+    const pts: [number, number][] = [];
+    for (const pair of ptsRaw.slice(0, 40)) {
+      if (!Array.isArray(pair) || pair.length < 2) continue;
+      const x = Number(pair[0]);
+      const y = Number(pair[1]);
+      if (Number.isNaN(x) || Number.isNaN(y)) continue;
+      // Accept 0..100 integer grid or 0..1 float grid
+      const nx = x > 1.5 || y > 1.5 ? x / 100 : x;
+      const ny = x > 1.5 || y > 1.5 ? y / 100 : y;
+      pts.push([
+        Number(Math.max(0.03, Math.min(0.97, nx)).toFixed(3)),
+        Number(Math.max(0.03, Math.min(0.97, ny)).toFixed(3))
+      ]);
+    }
+    if (pts.length >= 2) {
+      valid.push({
+        color: typeof item?.color === 'string' && item.color.startsWith('#') ? item.color : '#1f2022',
+        width: typeof item?.width === 'number' && item.width > 0 && item.width < 0.08 ? item.width : 0.014,
+        pts
+      });
+    }
+  }
+  return valid;
+}
+
+class SketchBotService {
+  public async generateDrawing(
+    botType: BotType,
+    promptText: string,
+    apiKey?: string,
+    model?: string,
+    systemPrompt?: string
+  ): Promise<{ strokes: SketchStroke[]; imageDataUrl?: string }> {
+    if (botType === 'gemini' && apiKey?.trim()) {
+      try {
+        const prompt = `Draw a recognizable, charming stick-figure / vector doodle for the party-game prompt: "${promptText}".
+Return JSON with 6 to 24 polylines on a 0..100 coordinate canvas ([0,0] top-left, [100,100] bottom-right).
+Choose crisp ink colors from: #1f2022, #c83e2b, #2b5b6c, #d9a441, #2e6f56, #c96a42, #6c4d82.
+Schema:
+{
+  "strokes": [
+    { "color": "#1f2022", "pts": [[x1, y1], [x2, y2], [x3, y3]] }
+  ]
+}`;
+        const result = await botService.callGeminiJson<any>(
+          prompt,
+          apiKey,
+          model || DEFAULT_GEMINI_MODEL,
+          systemPrompt
+        );
+        const strokes = normalizeGeminiStrokes(result?.strokes);
+        if (strokes.length >= 2) {
+          return {
+            strokes,
+            imageDataUrl: renderStrokesToWebP(strokes, 384, 0.68) || undefined
+          };
+        }
+      } catch {
+        // Fallback to procedural doodle so Gemini never stalls a round
+      }
+      const fallbackStrokes = buildProceduralDoodle(promptText);
+      return {
+        strokes: fallbackStrokes,
+        imageDataUrl: renderStrokesToWebP(fallbackStrokes, 384, 0.68) || undefined
+      };
+    }
+
+    if (botType === 'local') {
+      const strokes = buildProceduralDoodle(promptText);
+      return {
+        strokes,
+        imageDataUrl: renderStrokesToWebP(strokes, 384, 0.68) || undefined
+      };
+    }
+
+    // Chaos ("Rando")
+    const strokes = buildChaosDoodle();
+    return {
+      strokes,
+      imageDataUrl: renderStrokesToWebP(strokes, 384, 0.68) || undefined
+    };
+  }
+
+  public async generateCaption(
+    botType: BotType,
+    strokes: SketchStroke[],
+    imageDataUrl: string | undefined,
+    category: string,
+    excludeTexts: string[],
+    mode: 'caption' | 'bluff',
+    apiKey?: string,
+    model?: string,
+    systemPrompt?: string
+  ): Promise<string> {
+    if (botType === 'gemini' && apiKey?.trim()) {
+      const dataUrl = imageDataUrl || renderStrokesToWebP(strokes, 448, 0.72);
+      if (dataUrl) {
+        try {
+          const prompt =
+            mode === 'bluff'
+              ? `Look at this player's quick sketch from a Drawful-style party game. Invent ONE funny, plausible fake prompt (3 to 7 words) that could trick other players into voting for it. Do not explain it. Do not repeat: ${excludeTexts.slice(0, 5).join(', ')}.
+Return JSON: { "text": "<3-7 word funny bluff>" }`
+              : `Look at this quick sketch from a Telephone Pictionary game. Guess literally and humorously what it shows in 3 to 7 words.
+Return JSON: { "text": "<3-7 word caption>" }`;
+
+          const res = await callGeminiVisionJson<any>(
+            prompt,
+            dataUrl,
+            apiKey,
+            model || DEFAULT_GEMINI_MODEL,
+            systemPrompt
+          );
+          const text = typeof res?.text === 'string' ? res.text.trim() : '';
+          if (text) return text.slice(0, 72);
+        } catch {
+          // Graceful fallback below
+        }
+      }
+    }
+
+    if (botType === 'local' || botType === 'gemini') {
+      const decoys = getDecoyBluffs(category, excludeTexts, 1);
+      if (decoys[0]) return decoys[0];
+    }
+
+    return CHAOS_CAPTIONS[Math.floor(Math.random() * CHAOS_CAPTIONS.length)];
+  }
+
+  public pickBotVote(optionIds: { id: string; authorId?: string; isTruth: boolean }[], botId: string): string {
+    const allowed = optionIds.filter((o) => o.authorId !== botId);
+    if (allowed.length === 0) return optionIds[0]?.id || '__truth__';
+    return allowed[Math.floor(Math.random() * allowed.length)].id;
+  }
+}
+
+export const sketchBotService = new SketchBotService();

@@ -54,6 +54,8 @@ export interface GeminiModelInfo {
   description?: string;
 }
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+
 export class BotService {
   // Query available models from the Gemini API
   public async fetchAvailableGeminiModels(apiKey: string): Promise<GeminiModelInfo[]> {
@@ -110,7 +112,7 @@ export class BotService {
   public async callGeminiJson<T>(
     prompt: string,
     apiKey: string,
-    model: string = 'gemini-3-flash-preview',
+    model: string = DEFAULT_GEMINI_MODEL,
     systemPrompt?: string
   ): Promise<T> {
     const formattedModel = model.startsWith('models/') ? model : `models/${model}`;
@@ -225,7 +227,7 @@ Respond with a JSON object in this exact schema:
         const result = await this.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || 'gemini-3-flash-preview',
+          model || DEFAULT_GEMINI_MODEL,
           systemPrompt
         );
 
@@ -329,7 +331,7 @@ Respond with JSON in this schema:
         const result = await this.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || 'gemini-3-flash-preview',
+          model || DEFAULT_GEMINI_MODEL,
           systemPrompt
         );
         if (result?.clue && typeof result.clue === 'string') {
@@ -406,7 +408,7 @@ Respond with JSON in this schema:
         const result = await this.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || 'gemini-3-flash-preview',
+          model || DEFAULT_GEMINI_MODEL,
           systemPrompt
         );
 
@@ -477,7 +479,7 @@ Respond with JSON in this schema:
         const result = await this.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || 'gemini-3-flash-preview',
+          model || DEFAULT_GEMINI_MODEL,
           systemPrompt
         );
 
@@ -545,7 +547,7 @@ Respond with JSON in this schema:
         const result = await this.callGeminiJson<any>(
           prompt,
           apiKey,
-          model || 'gemini-3-flash-preview',
+          model || DEFAULT_GEMINI_MODEL,
           systemPrompt
         );
 

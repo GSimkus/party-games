@@ -1,0 +1,501 @@
+import { Player } from '../../types/network';
+import {
+  ChainEntry,
+  SketchAction,
+  SketchChain,
+  SketchGameState,
+  SketchMode,
+  SketchStepKind,
+  VoteOption
+} from '../../types/sketch';
+import { dealUniquePrompts, getDecoyBluffs } from './sketchPrompts';
+
+export function getStepSchedule(mode: SketchMode): SketchStepKind[] {
+  switch (mode) {
+    case 'drawful':
+      return ['draw'];
+    case 'scribblish':
+      return ['draw', 'caption', 'draw'];
+    case 'scribblish_finale':
+    default:
+      return ['draw', 'caption', 'draw'];
+  }
+}
+
+export function hasFinalePhase(mode: SketchMode): boolean {
+  return mode === 'drawful' || mode === 'scribblish_finale';
+}
+
+function shuffle<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function getActiveSketchPlayers(players: Player[]): Player[] {
+  return players.filter((p) => (p.role === 'player' || p.isBot) && (p.connected || p.isBot));
+}
+
+export function initSketchGameState(
+  players: Player[],
+  mode: SketchMode = 'scribblish_finale',
+  roundNumber = 1,
+  existingScores: Record<string, number> = {}
+): SketchGameState {
+  const active = getActiveSketchPlayers(players);
+  const playerOrder = shuffle(active.map((p) => p.id));
+  const stepSchedule = getStepSchedule(mode);
+  const prompts = dealUniquePrompts(Math.max(1, playerOrder.length));
+
+  const chains: SketchChain[] = playerOrder.map((ownerId, idx) => {
+    const prompt = prompts[idx % prompts.length];
+    return {
+      id: `chain-${roundNumber}-${idx}`,
+      category: prompt.category,
+      originPrompt: prompt.text,
+      entries: [{ kind: 'prompt', authorId: ownerId, text: prompt.text }],
+      bluffs: {},
+      decoyBluffs: [],
+      voteOptions: [],
+      votes: {}
+    };
+  });
+
+  const scores: Record<string, number> = { ...existingScores };
+  active.forEach((p) => {
+    if (scores[p.id] === undefined) {
+      scores[p.id] = 0;
+    }
+  });
+
+  return {
+    mode,
+    phase: 'STEP_ACTIVE',
+    playerOrder,
+    stepSchedule,
+    currentStepIndex: 0,
+    chains,
+    stepSubmitted: {},
+    activeChainIndex: 0,
+    scores,
+    lastFinalePoints: {},
+    roundNumber
+  };
+}
+
+/**
+ * Collision-free round-robin assignment.
+ * Chain i is assigned to playerOrder[(i + stepIndex) % N].
+ * Works cleanly for N >= 1 (if N === 1 solo playtest, player always gets chain 0).
+ */
+export function getAssignedChainIndex(
+  state: SketchGameState,
+  playerId: string,
+  stepIndex: number = state.currentStepIndex
+): number {
+  const N = state.playerOrder.length;
+  if (N === 0) return -1;
+  const pIdx = state.playerOrder.indexOf(playerId);
+  if (pIdx === -1) return -1;
+  const offset = ((stepIndex % N) + N) % N;
+  return (pIdx - offset + N) % N;
+}
+
+export function getAssignedChain(
+  state: SketchGameState,
+  playerId: string
+): SketchChain | null {
+  const idx = getAssignedChainIndex(state, playerId);
+  if (idx < 0 || idx >= state.chains.length) return null;
+  return state.chains[idx];
+}
+
+export function getPlayerIdForChain(
+  state: SketchGameState,
+  chainIndex: number,
+  stepIndex: number = state.currentStepIndex
+): string | null {
+  const N = state.playerOrder.length;
+  if (N === 0 || chainIndex < 0 || chainIndex >= N) return null;
+  return state.playerOrder[(chainIndex + stepIndex) % N];
+}
+
+export function getCurrentStepKind(state: SketchGameState): SketchStepKind {
+  return state.stepSchedule[state.currentStepIndex] || 'draw';
+}
+
+export function getLastEntry(chain: SketchChain): ChainEntry | null {
+  return chain.entries.length > 0 ? chain.entries[chain.entries.length - 1] : null;
+}
+
+export function getLastDrawingEntry(
+  chain: SketchChain
+): Extract<ChainEntry, { kind: 'draw' }> | null {
+  for (let i = chain.entries.length - 1; i >= 0; i--) {
+    const entry = chain.entries[i];
+    if (entry.kind === 'draw') return entry;
+  }
+  return null;
+}
+
+export function getFinaleArtistId(chain: SketchChain): string | null {
+  const lastDraw = getLastDrawingEntry(chain);
+  return lastDraw ? lastDraw.authorId : null;
+}
+
+export function getExpectedBluffers(state: SketchGameState, chain: SketchChain): string[] {
+  const artistId = getFinaleArtistId(chain);
+  const others = state.playerOrder.filter((id) => id !== artistId);
+  // Solo playtest safety: if only 1 player exists, skip waiting on bluffers
+  return others;
+}
+
+export function getExpectedVoters(state: SketchGameState, chain: SketchChain): string[] {
+  const artistId = getFinaleArtistId(chain);
+  return state.playerOrder.filter((id) => id !== artistId);
+}
+
+export function isStepComplete(state: SketchGameState): boolean {
+  if (state.chains.length === 0) return false;
+  return state.chains.every((c) => !!state.stepSubmitted[c.id]);
+}
+
+/**
+ * Builds shuffled voting options for the Drawful Finale:
+ * 1 truth option + submitted bluffs + auto-injected decoys if < 3 total options.
+ */
+export function buildVoteOptions(chain: SketchChain, minOptions = 3): VoteOption[] {
+  const options: VoteOption[] = [
+    {
+      id: '__truth__',
+      text: chain.originPrompt,
+      isTruth: true
+    }
+  ];
+
+  const seenTexts = new Set<string>([chain.originPrompt.trim().toLowerCase()]);
+
+  Object.entries(chain.bluffs).forEach(([authorId, text]) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    const key = cleaned.toLowerCase();
+    if (seenTexts.has(key)) return;
+    seenTexts.add(key);
+    options.push({
+      id: authorId,
+      text: cleaned,
+      authorId,
+      isTruth: false
+    });
+  });
+
+  const needed = Math.max(0, minOptions - options.length);
+  const decoys =
+    chain.decoyBluffs.length >= needed
+      ? chain.decoyBluffs.slice(0, needed)
+      : getDecoyBluffs(chain.category, Array.from(seenTexts), needed);
+
+  decoys.forEach((text, i) => {
+    options.push({
+      id: `decoy-${i}`,
+      text,
+      isTruth: false,
+      isDecoy: true
+    });
+  });
+
+  return shuffle(options);
+}
+
+export function scoreFinaleVotes(
+  state: SketchGameState,
+  chain: SketchChain
+): { deltas: Record<string, number>; updatedScores: Record<string, number> } {
+  const deltas: Record<string, number> = {};
+  const updatedScores: Record<string, number> = { ...state.scores };
+  const artistId = getFinaleArtistId(chain);
+
+  let foundTruthCount = 0;
+  const optionMap = new Map(chain.voteOptions.map((o) => [o.id, o]));
+
+  Object.entries(chain.votes).forEach(([voterId, optionId]) => {
+    const opt = optionMap.get(optionId);
+    if (!opt) return;
+    if (opt.isTruth) {
+      deltas[voterId] = (deltas[voterId] || 0) + 1000;
+      foundTruthCount++;
+    } else if (!opt.isDecoy && opt.authorId && opt.authorId !== voterId) {
+      // Fooled by a player's bluff!
+      deltas[opt.authorId] = (deltas[opt.authorId] || 0) + 500;
+    }
+  });
+
+  // Artist bonus for every player who guessed the truth from their drawing
+  if (artistId && foundTruthCount > 0) {
+    deltas[artistId] = (deltas[artistId] || 0) + foundTruthCount * 250;
+  }
+
+  Object.entries(deltas).forEach(([pid, pts]) => {
+    updatedScores[pid] = (updatedScores[pid] || 0) + pts;
+  });
+
+  return { deltas, updatedScores };
+}
+
+function enterFinaleBluffForChain(
+  state: SketchGameState,
+  chainIndex: number
+): SketchGameState {
+  const chain = state.chains[chainIndex];
+  if (!chain) {
+    return { ...state, phase: 'CHAIN_REVEAL', activeChainIndex: 0 };
+  }
+
+  const expectedBluffers = getExpectedBluffers(state, chain);
+  // If no non-artist bluffers exist (e.g. solo playtest), jump directly to voting with decoys
+  if (expectedBluffers.length === 0) {
+    const voteOptions = buildVoteOptions(chain, 3);
+    const updatedChains = state.chains.map((c, idx) =>
+      idx === chainIndex ? { ...c, voteOptions, votes: {} } : c
+    );
+    return {
+      ...state,
+      phase: 'FINALE_VOTE',
+      activeChainIndex: chainIndex,
+      chains: updatedChains,
+      lastFinalePoints: {}
+    };
+  }
+
+  return {
+    ...state,
+    phase: 'FINALE_BLUFF',
+    activeChainIndex: chainIndex,
+    lastFinalePoints: {}
+  };
+}
+
+/**
+ * Pure reducer for host state transitions. Idempotent for duplicate submissions.
+ */
+export function applySketchAction(
+  state: SketchGameState,
+  action: SketchAction,
+  players: Player[]
+): SketchGameState {
+  switch (action.type) {
+    case 'SUBMIT_DRAWING': {
+      if (state.phase !== 'STEP_ACTIVE') return state;
+      if (getCurrentStepKind(state) !== 'draw') return state;
+      if (state.stepSubmitted[action.chainId]) return state;
+
+      const updatedChains = state.chains.map((c) =>
+        c.id === action.chainId
+          ? {
+              ...c,
+              entries: [
+                ...c.entries,
+                {
+                  kind: 'draw' as const,
+                  authorId: action.playerId,
+                  strokes: action.strokes,
+                  imageDataUrl: action.imageDataUrl
+                }
+              ]
+            }
+          : c
+      );
+
+      const next: SketchGameState = {
+        ...state,
+        chains: updatedChains,
+        stepSubmitted: { ...state.stepSubmitted, [action.chainId]: true }
+      };
+
+      return isStepComplete(next) ? advanceAfterStep(next) : next;
+    }
+
+    case 'SUBMIT_CAPTION': {
+      if (state.phase !== 'STEP_ACTIVE') return state;
+      if (getCurrentStepKind(state) !== 'caption') return state;
+      if (state.stepSubmitted[action.chainId]) return state;
+      const text = action.text.trim();
+      if (!text) return state;
+
+      const updatedChains = state.chains.map((c) =>
+        c.id === action.chainId
+          ? {
+              ...c,
+              entries: [
+                ...c.entries,
+                {
+                  kind: 'caption' as const,
+                  authorId: action.playerId,
+                  text
+                }
+              ]
+            }
+          : c
+      );
+
+      const next: SketchGameState = {
+        ...state,
+        chains: updatedChains,
+        stepSubmitted: { ...state.stepSubmitted, [action.chainId]: true }
+      };
+
+      return isStepComplete(next) ? advanceAfterStep(next) : next;
+    }
+
+    case 'SUBMIT_BLUFF': {
+      if (state.phase !== 'FINALE_BLUFF') return state;
+      const chain = state.chains[state.activeChainIndex];
+      if (!chain || chain.id !== action.chainId) return state;
+      if (chain.bluffs[action.playerId] !== undefined) return state;
+      const text = action.text.trim();
+      if (!text) return state;
+
+      const updatedChain: SketchChain = {
+        ...chain,
+        bluffs: { ...chain.bluffs, [action.playerId]: text }
+      };
+
+      const expected = getExpectedBluffers(state, updatedChain);
+      const allDone = expected.every((id) => updatedChain.bluffs[id] !== undefined);
+
+      if (allDone) {
+        const voteOptions = buildVoteOptions(updatedChain, 3);
+        const finalizedChain: SketchChain = {
+          ...updatedChain,
+          voteOptions,
+          votes: {}
+        };
+        return {
+          ...state,
+          phase: 'FINALE_VOTE',
+          chains: state.chains.map((c, idx) =>
+            idx === state.activeChainIndex ? finalizedChain : c
+          )
+        };
+      }
+
+      return {
+        ...state,
+        chains: state.chains.map((c, idx) =>
+          idx === state.activeChainIndex ? updatedChain : c
+        )
+      };
+    }
+
+    case 'SUBMIT_VOTE': {
+      if (state.phase !== 'FINALE_VOTE') return state;
+      const chain = state.chains[state.activeChainIndex];
+      if (!chain || chain.id !== action.chainId) return state;
+      if (chain.votes[action.voterId] !== undefined) return state;
+
+      const option = chain.voteOptions.find((o) => o.id === action.optionId);
+      if (!option) return state;
+
+      const updatedChain: SketchChain = {
+        ...chain,
+        votes: { ...chain.votes, [action.voterId]: action.optionId }
+      };
+
+      const expected = getExpectedVoters(state, updatedChain);
+      // In solo playtest, allow the single player to vote even though they drew it
+      const allVoted =
+        expected.length === 0
+          ? true
+          : expected.every((id) => updatedChain.votes[id] !== undefined);
+
+      if (allVoted) {
+        const { deltas, updatedScores } = scoreFinaleVotes(state, updatedChain);
+        return {
+          ...state,
+          phase: 'FINALE_REVEAL',
+          chains: state.chains.map((c, idx) =>
+            idx === state.activeChainIndex ? updatedChain : c
+          ),
+          scores: updatedScores,
+          lastFinalePoints: deltas
+        };
+      }
+
+      return {
+        ...state,
+        chains: state.chains.map((c, idx) =>
+          idx === state.activeChainIndex ? updatedChain : c
+        )
+      };
+    }
+
+    case 'ADVANCE_FINALE': {
+      if (state.phase !== 'FINALE_REVEAL') return state;
+      const nextIdx = state.activeChainIndex + 1;
+      if (nextIdx < state.chains.length) {
+        return enterFinaleBluffForChain(state, nextIdx);
+      }
+      return {
+        ...state,
+        phase: 'CHAIN_REVEAL',
+        activeChainIndex: 0
+      };
+    }
+
+    case 'SELECT_REVEAL_CHAIN': {
+      if (state.phase !== 'CHAIN_REVEAL') return state;
+      const clamped = Math.max(0, Math.min(state.chains.length - 1, action.index));
+      return { ...state, activeChainIndex: clamped };
+    }
+
+    case 'SET_SKETCH_MODE': {
+      return initSketchGameState(players, action.mode, state.roundNumber + 1, state.scores);
+    }
+
+    case 'RESET_SKETCH': {
+      return initSketchGameState(players, state.mode, state.roundNumber + 1, state.scores);
+    }
+
+    default:
+      return state;
+  }
+}
+
+function advanceAfterStep(state: SketchGameState): SketchGameState {
+  const nextStep = state.currentStepIndex + 1;
+  if (nextStep < state.stepSchedule.length) {
+    return {
+      ...state,
+      phase: 'STEP_ACTIVE',
+      currentStepIndex: nextStep,
+      stepSubmitted: {}
+    };
+  }
+
+  if (hasFinalePhase(state.mode)) {
+    return enterFinaleBluffForChain(state, 0);
+  }
+
+  return {
+    ...state,
+    phase: 'CHAIN_REVEAL',
+    activeChainIndex: 0
+  };
+}
+
+export function getPlayerStandings(
+  state: SketchGameState,
+  players: Player[]
+): { player: Player; score: number }[] {
+  return state.playerOrder
+    .map((id) => {
+      const player = players.find((p) => p.id === id);
+      if (!player) return null;
+      return { player, score: state.scores[id] || 0 };
+    })
+    .filter((entry): entry is { player: Player; score: number } => entry !== null)
+    .sort((a, b) => b.score - a.score);
+}

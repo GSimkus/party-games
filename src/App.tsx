@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, LogOut, Radio, Gauge, SunMedium } from 'lucide-react';
+import { ArrowLeft, LogOut, Radio, Gauge, Pencil, SunMedium } from 'lucide-react';
 import { NetworkProvider, useNetwork } from './network/NetworkContext';
 import { LobbyView } from './components/lobby/LobbyView';
 import { TvDisplayStage } from './components/display/TvDisplayStage';
 import { SpectrumGame } from './games/spectrum/SpectrumGame';
 import { CipherGame } from './games/cipher/CipherGame';
+import { SketchGame } from './games/sketch/SketchGame';
 import { useWakeLock } from './utils/useWakeLock';
 
 export type CipherTheme = 'manila' | 'dark';
@@ -15,6 +16,7 @@ const GameRouter: React.FC = () => {
     localPlayer,
     spectrumState,
     cipherState,
+    sketchState,
     isHost,
     disconnect,
     returnToLobby
@@ -38,16 +40,21 @@ const GameRouter: React.FC = () => {
 
   const isPlayingSpectrum = !!spectrumState;
   const isPlayingCipher = !!cipherState;
+  const isPlayingSketch = !!sketchState;
 
-  if (isPlayingSpectrum || isPlayingCipher) {
+  if (isPlayingSpectrum || isPlayingCipher || isPlayingSketch) {
     const surfaceClass = isPlayingSpectrum
       ? 'tex-felt text-[#f6efe1]'
+      : isPlayingSketch
+      ? 'tex-sketch text-[#1f2022]'
       : cipherTheme === 'dark'
       ? 'tex-dossier-dark cipher-theme cipher-dark'
       : 'tex-paper cipher-theme';
 
     const headerClass = isPlayingSpectrum
       ? 'bg-[#f6efe1] text-[#1f2022] border-b-2 border-[#2b231b] shadow-sm'
+      : isPlayingSketch
+      ? 'bg-[#faf6ec] text-[#1f2022] border-b-2 border-[#1f2022] shadow-sm'
       : cipherTheme === 'dark'
       ? 'bg-[#181917] text-[#f3ede0] border-b-2 border-[#d9d0bd]/40'
       : 'bg-[#e7decb] text-[#1f2022] border-b-2 border-[#1f2022]';
@@ -59,6 +66,8 @@ const GameRouter: React.FC = () => {
           <div className="flex items-center gap-2.5">
             {isPlayingSpectrum ? (
               <Gauge className="w-4 h-4 text-[#c96a42] shrink-0" strokeWidth={2.5} />
+            ) : isPlayingSketch ? (
+              <Pencil className="w-4 h-4 text-[#2b5b6c] shrink-0" strokeWidth={2.5} />
             ) : (
               <Radio className="w-4 h-4 text-[#c83e2b] shrink-0" strokeWidth={2.5} />
             )}
@@ -70,7 +79,7 @@ const GameRouter: React.FC = () => {
               {roomCode}
             </span>
             <span className="hidden sm:inline font-mono uppercase tracking-wider text-[11px] opacity-75">
-              {isPlayingSpectrum ? 'Spectrum' : 'Cipher'}
+              {isPlayingSpectrum ? 'Spectrum' : isPlayingSketch ? 'Sketch' : 'Cipher'}
             </span>
             {wakeLockActive && (
               <span
@@ -110,6 +119,7 @@ const GameRouter: React.FC = () => {
         {/* Active Game Screen */}
         <main className="flex-1 flex flex-col items-center justify-start">
           {isPlayingSpectrum && <SpectrumGame />}
+          {isPlayingSketch && <SketchGame />}
           {isPlayingCipher && (
             <CipherGame
               cipherTheme={cipherTheme}

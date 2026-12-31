@@ -1,0 +1,220 @@
+export interface SketchPrompt {
+  text: string;
+  category: SketchPromptCategory;
+}
+
+export type SketchPromptCategory =
+  | 'animals'
+  | 'food'
+  | 'sci_fi'
+  | 'everyday'
+  | 'chaos'
+  | 'nature';
+
+export const SKETCH_PROMPTS: SketchPrompt[] = [
+  // Animals doing absurd things
+  { text: 'Shark riding a bicycle', category: 'animals' },
+  { text: 'Cat wearing a tiny crown', category: 'animals' },
+  { text: 'Penguin robbing a bank', category: 'animals' },
+  { text: 'Fish driving a sports car', category: 'animals' },
+  { text: 'Octopus juggling pizzas', category: 'animals' },
+  { text: 'Squirrel lifting heavy weights', category: 'animals' },
+  { text: 'Dog piloting a rocket ship', category: 'animals' },
+  { text: 'Duck holding an umbrella in rain', category: 'animals' },
+  { text: 'Bear eating spaghetti', category: 'animals' },
+  { text: 'Turtle winning a footrace', category: 'animals' },
+  { text: 'Owl wearing sunglasses', category: 'animals' },
+  { text: 'Cow jumping over the moon', category: 'animals' },
+  { text: 'Hamster operating a crane', category: 'animals' },
+  { text: 'Frog playing the banjo', category: 'animals' },
+  { text: 'Bee lifting a giant dumbbell', category: 'animals' },
+  { text: 'Raccoon raiding a toaster', category: 'animals' },
+  { text: 'Giraffe stuck in a small car', category: 'animals' },
+  { text: 'Whale wearing a party hat', category: 'animals' },
+  { text: 'Crab snipping a balloon', category: 'animals' },
+  { text: 'Pigeon delivering a birthday cake', category: 'animals' },
+
+  // Food & Kitchen
+  { text: 'Angry toaster shooting toast', category: 'food' },
+  { text: 'Pizza slice surfing a wave', category: 'food' },
+  { text: 'Sad ice cream melting in sun', category: 'food' },
+  { text: 'Taco lifting a barbell', category: 'food' },
+  { text: 'Hot dog wearing a top hat', category: 'food' },
+  { text: 'Donut driving a monster truck', category: 'food' },
+  { text: 'Pineapple in a business suit', category: 'food' },
+  { text: 'Banana slipping on a human', category: 'food' },
+  { text: 'Crying onion cutting itself', category: 'food' },
+  { text: 'Flying saucer stealing a waffle', category: 'food' },
+  { text: 'Broccoli wizard casting a spell', category: 'food' },
+  { text: 'Coffee mug running late', category: 'food' },
+  { text: 'Burrito sleeping in a hammock', category: 'food' },
+  { text: 'Egg frying on a sunny rock', category: 'food' },
+  { text: 'Sandwich running away from a plate', category: 'food' },
+  { text: 'Pretzel tied in a double knot', category: 'food' },
+  { text: 'Teapot whistling like a train', category: 'food' },
+  { text: 'Apple watching a worm eat cake', category: 'food' },
+  { text: 'Cupcake celebrating its own birthday', category: 'food' },
+  { text: 'Cheese wedge on a skateboard', category: 'food' },
+
+  // Sci-Fi & Fantasy
+  { text: 'Robot walking a pet cactus', category: 'sci_fi' },
+  { text: 'Ghost trying to use a smartphone', category: 'sci_fi' },
+  { text: 'Alien watering a potted tree', category: 'sci_fi' },
+  { text: 'Rocket landing on a cheese moon', category: 'sci_fi' },
+  { text: 'Wizard microwaving a potion', category: 'sci_fi' },
+  { text: 'Dragon blowing out birthday candles', category: 'sci_fi' },
+  { text: 'Unicorn stuck in a revolving door', category: 'sci_fi' },
+  { text: 'Vampire checking his teeth in mirror', category: 'sci_fi' },
+  { text: 'Astronaut grilling burgers on Mars', category: 'sci_fi' },
+  { text: 'Skeleton riding a unicycle', category: 'sci_fi' },
+  { text: 'Pirate ship floating in clouds', category: 'sci_fi' },
+  { text: 'Mermaid sunbathing on a toaster', category: 'sci_fi' },
+  { text: 'Ninja hiding behind a tiny lamp', category: 'sci_fi' },
+  { text: 'Zombie ordering a salad', category: 'sci_fi' },
+  { text: 'Time traveler losing his watch', category: 'sci_fi' },
+  { text: 'Knight fighting a giant snail', category: 'sci_fi' },
+  { text: 'UFO abducting a lawn flamingo', category: 'sci_fi' },
+  { text: 'Genie granting a sandwich wish', category: 'sci_fi' },
+  { text: 'Mummy tangled in holiday lights', category: 'sci_fi' },
+  { text: 'Robot baking cookies in a fire', category: 'sci_fi' },
+
+  // Everyday Objects Gone Wrong
+  { text: 'Alarm clock screaming at a bed', category: 'everyday' },
+  { text: 'House floating away on balloons', category: 'everyday' },
+  { text: 'Snowman melting in a hot tub', category: 'everyday' },
+  { text: 'Car with square wooden wheels', category: 'everyday' },
+  { text: 'Umbrella blowing inside out', category: 'everyday' },
+  { text: 'Bicycle with giant monster tires', category: 'everyday' },
+  { text: 'Chair chasing a running table', category: 'everyday' },
+  { text: 'Toothbrush battling a giant cavity', category: 'everyday' },
+  { text: 'Sunglasses watching a bright star', category: 'everyday' },
+  { text: 'Shoes walking without a person', category: 'everyday' },
+  { text: 'Ladder leaning against a cloud', category: 'everyday' },
+  { text: 'Key unlocking a giant heart', category: 'everyday' },
+  { text: 'Scissors giving a tree a haircut', category: 'everyday' },
+  { text: 'Pencil drawing its own hand', category: 'everyday' },
+  { text: 'Book eating a bookmark', category: 'everyday' },
+  { text: 'Lamp reading a bedtime story', category: 'everyday' },
+  { text: 'Mailbox spitting out love letters', category: 'everyday' },
+  { text: 'Sock escaping a washing machine', category: 'everyday' },
+  { text: 'Hammer missing a tiny nail', category: 'everyday' },
+  { text: 'Clock melting off a shelf', category: 'everyday' },
+
+  // Nature & Weather
+  { text: 'Volcano sneezing out hearts', category: 'nature' },
+  { text: 'Angry cloud zapping an ant', category: 'nature' },
+  { text: 'Sun wearing beach sunglasses', category: 'nature' },
+  { text: 'Cactus asking for a tight hug', category: 'nature' },
+  { text: 'Tree holding up a golden crown', category: 'nature' },
+  { text: 'Rainbow coming out of a coffee cup', category: 'nature' },
+  { text: 'Tornado sucking up cowboy hats', category: 'nature' },
+  { text: 'Island with one lonely palm tree', category: 'nature' },
+  { text: 'Flower singing into a microphone', category: 'nature' },
+  { text: 'Moon fishing for twinkling stars', category: 'nature' },
+  { text: 'Mountain wearing a winter scarf', category: 'nature' },
+  { text: 'Mushroom house with chimney smoke', category: 'nature' },
+  { text: 'Lightning bolt hitting a sandwich', category: 'nature' },
+  { text: 'Acorn dreaming of being a forest', category: 'nature' },
+  { text: 'Waterfall pouring out of a teacup', category: 'nature' },
+  { text: 'Campfire roasting a marshmallow', category: 'nature' },
+  { text: 'Comet racing a paper airplane', category: 'nature' },
+  { text: 'Snowflake afraid of a hairdryer', category: 'nature' },
+  { text: 'Sunflowers watching a soccer match', category: 'nature' },
+  { text: 'Starfish stuck on a disco ball', category: 'nature' },
+
+  // Pure Chaos / Party Energy
+  { text: 'Tax audit on a haunted house', category: 'chaos' },
+  { text: 'Haunted vending machine', category: 'chaos' },
+  { text: 'Tiny king yelling at a fish', category: 'chaos' },
+  { text: 'Wedding cake falling off a cliff', category: 'chaos' },
+  { text: 'Disco ball inside an igloo', category: 'chaos' },
+  { text: 'Speeding shopping cart downhill', category: 'chaos' },
+  { text: 'Bowling ball hitting rubber ducks', category: 'chaos' },
+  { text: 'Grandma doing a skateboard kickflip', category: 'chaos' },
+  { text: 'Traffic jam of baby strollers', category: 'chaos' },
+  { text: 'Trophy awarded for best nap', category: 'chaos' },
+  { text: 'Pirate map leading to the fridge', category: 'chaos' },
+  { text: 'Singing cactus in a spotlight', category: 'chaos' },
+  { text: 'Baby driving a tiny forklift', category: 'chaos' },
+  { text: 'Mailbox full of bees', category: 'chaos' },
+  { text: 'Ghost stuck inside a toaster', category: 'chaos' },
+  { text: 'Volcano erupting confetti', category: 'chaos' },
+  { text: 'Robot crying oil tears', category: 'chaos' },
+  { text: 'Fishbowl riding on a rocket', category: 'chaos' },
+  { text: 'Crown balanced on a banana', category: 'chaos' },
+  { text: 'Heart racing a bicycle uphill', category: 'chaos' }
+];
+
+export const CHAOS_CAPTIONS = [
+  'Suspicious rectangle with vibes',
+  'Tax evasion in pencil',
+  'Definitely a horse (maybe)',
+  'A polite scream',
+  'Haunted microwave energy',
+  'Grandpa forgot the instructions',
+  'Unauthorized geometry',
+  'Small victory over gravity',
+  'Unlicensed bakery accident',
+  'A very confident potato',
+  'Emotional support squiggle',
+  'Cursed breakfast meeting',
+  'Traffic jam of feelings',
+  'Mildly threatening noodle',
+  'Mystery lump wearing socks',
+  'Speedrun of a nap'
+];
+
+function shuffle<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function dealUniquePrompts(count: number, excludeTexts: string[] = []): SketchPrompt[] {
+  const exclude = new Set(excludeTexts.map((t) => t.toLowerCase()));
+  const pool = shuffle(SKETCH_PROMPTS.filter((p) => !exclude.has(p.text.toLowerCase())));
+  if (pool.length >= count) {
+    return pool.slice(0, count);
+  }
+  // Wrap around if we somehow exhaust the deck
+  const fallback = shuffle(SKETCH_PROMPTS);
+  const result = [...pool];
+  let idx = 0;
+  while (result.length < count) {
+    result.push(fallback[idx % fallback.length]);
+    idx++;
+  }
+  return result;
+}
+
+export function getDecoyBluffs(
+  category: string,
+  excludeTexts: string[],
+  count: number
+): string[] {
+  if (count <= 0) return [];
+  const excluded = new Set(excludeTexts.map((t) => t.trim().toLowerCase()));
+  const sameCategory = shuffle(
+    SKETCH_PROMPTS.filter(
+      (p) => p.category === category && !excluded.has(p.text.trim().toLowerCase())
+    )
+  );
+  const otherCategory = shuffle(
+    SKETCH_PROMPTS.filter(
+      (p) => p.category !== category && !excluded.has(p.text.trim().toLowerCase())
+    )
+  );
+  const combined = [...sameCategory, ...otherCategory];
+  const picked: string[] = [];
+  for (const p of combined) {
+    if (picked.length >= count) break;
+    if (!excluded.has(p.text.trim().toLowerCase())) {
+      picked.push(p.text);
+      excluded.add(p.text.trim().toLowerCase());
+    }
+  }
+  return picked;
+}

@@ -64,6 +64,17 @@
     background-size: 18px 18px, 32px 32px, 32px 32px;
   }
 
+  /* Warm architect graph-paper sketchpad table surface */
+  .tex-sketch {
+    background-color: #f4efe4;
+    background-image:
+      linear-gradient(rgba(43, 91, 108, 0.09) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(43, 91, 108, 0.09) 1px, transparent 1px),
+      linear-gradient(rgba(43, 91, 108, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(43, 91, 108, 0.04) 1px, transparent 1px);
+    background-size: 64px 64px, 64px 64px, 16px 16px, 16px 16px;
+  }
+
   /* Printed card containers with hard offset ink shadows */
   .card-print {
     background-color: var(--paper-soft);

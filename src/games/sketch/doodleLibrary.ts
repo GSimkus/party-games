@@ -1,0 +1,389 @@
+import { SketchStroke } from '../../types/sketch';
+
+type Poly = [number, number][];
+
+interface DoodleDef {
+  keywords: string[];
+  color: string;
+  polys: Poly[];
+}
+
+function circlePoly(cx: number, cy: number, r: number, segs = 14): Poly {
+  const pts: Poly = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
+  return pts;
+}
+
+function arcPoly(cx: number, cy: number, r: number, start: number, end: number, segs = 10): Poly {
+  const pts: Poly = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = start + (i / segs) * (end - start);
+    pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
+  return pts;
+}
+
+/**
+ * Compact procedural vector doodles in normalized [0..1] box coordinates.
+ * Used by the free Local AI bot so its drawings look recognizable with 0 KB ML download.
+ */
+const DOODLES: Record<string, DoodleDef> = {
+  shark: {
+    keywords: ['shark', 'whale', 'dolphin', 'jaws'],
+    color: '#2b5b6c',
+    polys: [
+      [[0.12, 0.56], [0.28, 0.36], [0.58, 0.36], [0.78, 0.5], [0.62, 0.68], [0.25, 0.68], [0.12, 0.56]],
+      [[0.42, 0.36], [0.5, 0.14], [0.6, 0.36]], // dorsal fin
+      [[0.78, 0.5], [0.92, 0.34], [0.87, 0.52], [0.92, 0.68], [0.78, 0.5]], // tail
+      [[0.26, 0.58], [0.36, 0.61], [0.46, 0.57]], // mouth
+      circlePoly(0.28, 0.48, 0.028, 8)
+    ]
+  },
+  fish: {
+    keywords: ['fish', 'salmon', 'goldfish', 'fishbowl', 'tuna'],
+    color: '#3f7e7d',
+    polys: [
+      [[0.18, 0.5], [0.35, 0.3], [0.62, 0.32], [0.74, 0.5], [0.62, 0.68], [0.35, 0.7], [0.18, 0.5]],
+      [[0.74, 0.5], [0.92, 0.3], [0.92, 0.7], [0.74, 0.5]],
+      circlePoly(0.32, 0.45, 0.03, 8),
+      [[0.45, 0.36], [0.49, 0.5], [0.45, 0.64]]
+    ]
+  },
+  cat: {
+    keywords: ['cat', 'kitten', 'lion', 'tiger', 'bear', 'dog', 'puppy', 'raccoon', 'squirrel'],
+    color: '#1f2022',
+    polys: [
+      circlePoly(0.5, 0.54, 0.28, 16),
+      [[0.28, 0.36], [0.24, 0.14], [0.42, 0.28]], // left ear
+      [[0.72, 0.36], [0.76, 0.14], [0.58, 0.28]], // right ear
+      circlePoly(0.4, 0.5, 0.03, 8),
+      circlePoly(0.6, 0.5, 0.03, 8),
+      [[0.47, 0.58], [0.53, 0.58], [0.5, 0.63], [0.47, 0.58]],
+      [[0.14, 0.56], [0.34, 0.58]],
+      [[0.14, 0.66], [0.34, 0.63]],
+      [[0.86, 0.56], [0.66, 0.58]],
+      [[0.86, 0.66], [0.66, 0.63]]
+    ]
+  },
+  bicycle: {
+    keywords: ['bicycle', 'bike', 'unicycle', 'cycle', 'skateboard', 'scooter'],
+    color: '#c83e2b',
+    polys: [
+      circlePoly(0.24, 0.66, 0.18, 14),
+      circlePoly(0.76, 0.66, 0.18, 14),
+      [[0.24, 0.66], [0.44, 0.42], [0.68, 0.42], [0.5, 0.66], [0.24, 0.66]],
+      [[0.44, 0.42], [0.5, 0.66]],
+      [[0.68, 0.42], [0.76, 0.66]],
+      [[0.36, 0.36], [0.5, 0.36]], // seat
+      [[0.64, 0.3], [0.74, 0.3], [0.68, 0.42]] // handlebar
+    ]
+  },
+  rocket: {
+    keywords: ['rocket', 'spaceship', 'mars', 'astronaut', 'comet', 'ufo', 'alien'],
+    color: '#c83e2b',
+    polys: [
+      [[0.5, 0.1], [0.66, 0.34], [0.66, 0.72], [0.34, 0.72], [0.34, 0.34], [0.5, 0.1]],
+      [[0.34, 0.54], [0.18, 0.78], [0.34, 0.72]],
+      [[0.66, 0.54], [0.82, 0.78], [0.66, 0.72]],
+      circlePoly(0.5, 0.42, 0.08, 10),
+      [[0.38, 0.72], [0.44, 0.9], [0.5, 0.78], [0.56, 0.9], [0.62, 0.72]]
+    ]
+  },
+  pizza: {
+    keywords: ['pizza', 'taco', 'pie', 'cheese', 'slice', 'sandwich', 'cake', 'cupcake'],
+    color: '#d9a441',
+    polys: [
+      [[0.5, 0.16], [0.82, 0.78], [0.18, 0.78], [0.5, 0.16]],
+      [[0.18, 0.78], [0.22, 0.86], [0.78, 0.86], [0.82, 0.78]],
+      circlePoly(0.46, 0.52, 0.055, 8),
+      circlePoly(0.6, 0.65, 0.055, 8),
+      circlePoly(0.36, 0.68, 0.05, 8)
+    ]
+  },
+  ghost: {
+    keywords: ['ghost', 'spooky', 'haunted', 'spirit', 'mummy', 'zombie', 'vampire', 'skeleton'],
+    color: '#2b5b6c',
+    polys: [
+      [
+        [0.24, 0.82], [0.24, 0.4], ...arcPoly(0.5, 0.4, 0.26, Math.PI, 0, 10),
+        [0.76, 0.82], [0.66, 0.72], [0.56, 0.84], [0.46, 0.72], [0.36, 0.84], [0.24, 0.82]
+      ],
+      circlePoly(0.4, 0.42, 0.045, 8),
+      circlePoly(0.6, 0.42, 0.045, 8),
+      circlePoly(0.5, 0.56, 0.05, 8)
+    ]
+  },
+  house: {
+    keywords: ['house', 'home', 'bank', 'igloo', 'castle', 'shop', 'fridge', 'mailbox', 'vending'],
+    color: '#5c3d28',
+    polys: [
+      [[0.16, 0.48], [0.5, 0.16], [0.84, 0.48], [0.16, 0.48]],
+      [[0.22, 0.48], [0.22, 0.86], [0.78, 0.86], [0.78, 0.48]],
+      [[0.42, 0.86], [0.42, 0.62], [0.58, 0.62], [0.58, 0.86]],
+      [[0.28, 0.56], [0.38, 0.56], [0.38, 0.66], [0.28, 0.66], [0.28, 0.56]]
+    ]
+  },
+  crown: {
+    keywords: ['crown', 'king', 'queen', 'royal', 'prince', 'trophy', 'hat', 'wizard'],
+    color: '#d9a441',
+    polys: [
+      [[0.18, 0.76], [0.14, 0.34], [0.36, 0.56], [0.5, 0.24], [0.64, 0.56], [0.86, 0.34], [0.82, 0.76], [0.18, 0.76]],
+      [[0.18, 0.66], [0.82, 0.66]],
+      circlePoly(0.5, 0.2, 0.035, 8)
+    ]
+  },
+  clock: {
+    keywords: ['clock', 'watch', 'alarm', 'time', 'timer', 'audit'],
+    color: '#1f2022',
+    polys: [
+      circlePoly(0.5, 0.54, 0.32, 16),
+      [[0.5, 0.54], [0.5, 0.32]],
+      [[0.5, 0.54], [0.68, 0.58]],
+      [[0.22, 0.26], [0.34, 0.18]],
+      [[0.78, 0.26], [0.66, 0.18]]
+    ]
+  },
+  volcano: {
+    keywords: ['volcano', 'mountain', 'eruption', 'cliff', 'fire', 'campfire', 'dragon'],
+    color: '#c96a42',
+    polys: [
+      [[0.12, 0.86], [0.38, 0.34], [0.62, 0.34], [0.88, 0.86], [0.12, 0.86]],
+      [[0.4, 0.34], [0.46, 0.18], [0.54, 0.14], [0.6, 0.26], [0.66, 0.18]],
+      [[0.4, 0.38], [0.5, 0.56], [0.6, 0.38]]
+    ]
+  },
+  tree: {
+    keywords: ['tree', 'forest', 'palm', 'cactus', 'flower', 'broccoli', 'mushroom', 'plant'],
+    color: '#2e6f56',
+    polys: [
+      [[0.44, 0.88], [0.44, 0.56], [0.56, 0.56], [0.56, 0.88], [0.44, 0.88]],
+      circlePoly(0.5, 0.38, 0.24, 14),
+      circlePoly(0.32, 0.44, 0.14, 10),
+      circlePoly(0.68, 0.44, 0.14, 10)
+    ]
+  },
+  robot: {
+    keywords: ['robot', 'bot', 'android', 'cyborg', 'toaster', 'machine', 'microwave', 'phone', 'smartphone'],
+    color: '#2b5b6c',
+    polys: [
+      [[0.26, 0.28], [0.74, 0.28], [0.74, 0.72], [0.26, 0.72], [0.26, 0.28]],
+      [[0.5, 0.28], [0.5, 0.12]],
+      circlePoly(0.5, 0.1, 0.04, 8),
+      [[0.36, 0.42], [0.44, 0.42], [0.44, 0.5], [0.36, 0.5], [0.36, 0.42]],
+      [[0.56, 0.42], [0.64, 0.42], [0.64, 0.5], [0.56, 0.5], [0.56, 0.42]],
+      [[0.36, 0.6], [0.64, 0.6]],
+      [[0.14, 0.44], [0.26, 0.44]],
+      [[0.74, 0.44], [0.86, 0.44]]
+    ]
+  },
+  sun: {
+    keywords: ['sun', 'sunny', 'sunglasses', 'light', 'bright', 'disco', 'star', 'moon'],
+    color: '#d9a441',
+    polys: [
+      circlePoly(0.5, 0.5, 0.2, 14),
+      [[0.5, 0.12], [0.5, 0.24]],
+      [[0.5, 0.76], [0.5, 0.88]],
+      [[0.12, 0.5], [0.24, 0.5]],
+      [[0.76, 0.5], [0.88, 0.5]],
+      [[0.24, 0.24], [0.32, 0.32]],
+      [[0.68, 0.68], [0.76, 0.76]],
+      [[0.76, 0.24], [0.68, 0.32]],
+      [[0.32, 0.68], [0.24, 0.76]]
+    ]
+  },
+  car: {
+    keywords: ['car', 'truck', 'bus', 'cart', 'forklift', 'crane', 'traffic', 'wheels'],
+    color: '#c83e2b',
+    polys: [
+      [[0.12, 0.66], [0.16, 0.48], [0.3, 0.46], [0.4, 0.28], [0.7, 0.28], [0.8, 0.46], [0.9, 0.5], [0.9, 0.66], [0.12, 0.66]],
+      circlePoly(0.28, 0.68, 0.1, 12),
+      circlePoly(0.72, 0.68, 0.1, 12),
+      [[0.38, 0.44], [0.46, 0.32], [0.66, 0.32], [0.72, 0.44], [0.38, 0.44]]
+    ]
+  },
+  umbrella: {
+    keywords: ['umbrella', 'rain', 'cloud', 'tornado', 'storm', 'lightning', 'rainbow'],
+    color: '#2b5b6c',
+    polys: [
+      arcPoly(0.5, 0.48, 0.34, Math.PI, 0, 14),
+      [[0.16, 0.48], [0.84, 0.48]],
+      [[0.5, 0.48], [0.5, 0.84], [0.42, 0.9], [0.36, 0.82]]
+    ]
+  },
+  heart: {
+    keywords: ['heart', 'love', 'wedding', 'kiss', 'hug'],
+    color: '#c83e2b',
+    polys: [
+      [
+        [0.5, 0.84], [0.2, 0.52], [0.16, 0.34], [0.3, 0.2], [0.44, 0.24],
+        [0.5, 0.36], [0.56, 0.24], [0.7, 0.2], [0.84, 0.34], [0.8, 0.52], [0.5, 0.84]
+      ]
+    ]
+  },
+  mug: {
+    keywords: ['coffee', 'mug', 'tea', 'teapot', 'cup', 'ice cream', 'cream', 'soup', 'potion', 'salad'],
+    color: '#5c3d28',
+    polys: [
+      [[0.22, 0.3], [0.68, 0.3], [0.68, 0.8], [0.22, 0.8], [0.22, 0.3]],
+      [[0.68, 0.4], [0.84, 0.4], [0.84, 0.66], [0.68, 0.66]],
+      [[0.36, 0.14], [0.32, 0.22], [0.38, 0.26]],
+      [[0.52, 0.12], [0.48, 0.2], [0.54, 0.26]]
+    ]
+  },
+  duck: {
+    keywords: ['duck', 'bird', 'penguin', 'pigeon', 'owl', 'chicken'],
+    color: '#d9a441',
+    polys: [
+      circlePoly(0.4, 0.34, 0.14, 12),
+      [[0.28, 0.34], [0.14, 0.38], [0.28, 0.42]], // beak
+      [[0.34, 0.48], [0.74, 0.48], [0.86, 0.58], [0.74, 0.78], [0.3, 0.78], [0.26, 0.6], [0.34, 0.48]],
+      circlePoly(0.38, 0.31, 0.025, 6),
+      [[0.46, 0.78], [0.46, 0.88]],
+      [[0.6, 0.78], [0.6, 0.88]]
+    ]
+  },
+  person: {
+    keywords: ['human', 'baby', 'grandma', 'pirate', 'knight', 'ninja', 'mermaid', 'traveler', 'man', 'woman', 'snowman', 'nap', 'running'],
+    color: '#1f2022',
+    polys: [
+      circlePoly(0.5, 0.24, 0.12, 12),
+      [[0.5, 0.36], [0.5, 0.64]],
+      [[0.28, 0.46], [0.72, 0.46]],
+      [[0.5, 0.64], [0.32, 0.88]],
+      [[0.5, 0.64], [0.68, 0.88]]
+    ]
+  },
+  smiley: {
+    keywords: ['happy', 'sad', 'angry', 'crying', 'screaming', 'face', 'smile', 'mood', 'vibes'],
+    color: '#c96a42',
+    polys: [
+      circlePoly(0.5, 0.5, 0.34, 16),
+      circlePoly(0.38, 0.42, 0.035, 8),
+      circlePoly(0.62, 0.42, 0.035, 8),
+      arcPoly(0.5, 0.54, 0.16, 0.2, Math.PI - 0.2, 10)
+    ]
+  },
+  dumbbell: {
+    keywords: ['weight', 'weights', 'dumbbell', 'barbell', 'lifting', 'gym', 'strong'],
+    color: '#1f2022',
+    polys: [
+      [[0.2, 0.5], [0.8, 0.5]],
+      [[0.14, 0.32], [0.26, 0.32], [0.26, 0.68], [0.14, 0.68], [0.14, 0.32]],
+      [[0.74, 0.32], [0.86, 0.32], [0.86, 0.68], [0.74, 0.68], [0.74, 0.32]]
+    ]
+  },
+  balloon: {
+    keywords: ['balloon', 'balloons', 'bubble', 'party', 'donut', 'ball', 'bowling', 'banana'],
+    color: '#c83e2b',
+    polys: [
+      circlePoly(0.5, 0.36, 0.22, 14),
+      [[0.46, 0.58], [0.54, 0.58], [0.5, 0.62], [0.46, 0.58]],
+      [[0.5, 0.62], [0.46, 0.74], [0.54, 0.82], [0.5, 0.92]]
+    ]
+  },
+  book: {
+    keywords: ['book', 'map', 'letter', 'mailbox', 'pencil', 'scissors', 'key', 'hammer'],
+    color: '#2b5b6c',
+    polys: [
+      [[0.16, 0.26], [0.5, 0.32], [0.5, 0.82], [0.16, 0.76], [0.16, 0.26]],
+      [[0.84, 0.26], [0.5, 0.32], [0.5, 0.82], [0.84, 0.76], [0.84, 0.26]],
+      [[0.24, 0.42], [0.42, 0.45]],
+      [[0.24, 0.54], [0.42, 0.57]],
+      [[0.58, 0.45], [0.76, 0.42]],
+      [[0.58, 0.57], [0.76, 0.54]]
+    ]
+  }
+};
+
+function placeDoodle(
+  def: DoodleDef,
+  offsetX: number,
+  offsetY: number,
+  scaleX: number,
+  scaleY: number,
+  jitter = 0.008
+): SketchStroke[] {
+  return def.polys.map((poly) => ({
+    color: def.color,
+    width: 0.013,
+    pts: poly.map(([x, y]) => [
+      clamp01(offsetX + x * scaleX + (Math.random() - 0.5) * jitter),
+      clamp01(offsetY + y * scaleY + (Math.random() - 0.5) * jitter)
+    ])
+  }));
+}
+
+function clamp01(n: number): number {
+  return Math.max(0.02, Math.min(0.98, n));
+}
+
+/**
+ * Matches up to 2 distinct doodles from a prompt string and stitches them side by side.
+ */
+export function buildProceduralDoodle(promptText: string): SketchStroke[] {
+  const lower = promptText.toLowerCase();
+  const words = lower.split(/[^a-z]+/).filter(Boolean);
+  const matches: { key: string; pos: number }[] = [];
+
+  for (const [key, def] of Object.entries(DOODLES)) {
+    let bestPos = Infinity;
+    for (const kw of def.keywords) {
+      const idx = lower.indexOf(kw);
+      if (idx !== -1 && idx < bestPos) {
+        bestPos = idx;
+      }
+      if (words.includes(kw)) {
+        bestPos = Math.min(bestPos, idx === -1 ? 0 : idx);
+      }
+    }
+    if (bestPos < Infinity) {
+      matches.push({ key, pos: bestPos });
+    }
+  }
+
+  matches.sort((a, b) => a.pos - b.pos);
+  const pickedKeys = matches.map((m) => m.key).slice(0, 2);
+
+  if (pickedKeys.length === 0) {
+    // Fallback: draw a cute expressive doodle + question-like swirl
+    const base = placeDoodle(DOODLES.smiley, 0.2, 0.14, 0.6, 0.72, 0.012);
+    return base;
+  }
+
+  if (pickedKeys.length === 1) {
+    return placeDoodle(DOODLES[pickedKeys[0]], 0.15, 0.1, 0.7, 0.8, 0.008);
+  }
+
+  // Two-object composition side by side (e.g., shark + bicycle)
+  const left = placeDoodle(DOODLES[pickedKeys[0]], 0.03, 0.18, 0.46, 0.62, 0.007);
+  const right = placeDoodle(DOODLES[pickedKeys[1]], 0.51, 0.2, 0.46, 0.6, 0.007);
+  return [...left, ...right];
+}
+
+/**
+ * Generates chaotic wiggly strokes for Chaos ("Rando") Bot.
+ */
+export function buildChaosDoodle(): SketchStroke[] {
+  const palette = ['#1f2022', '#c83e2b', '#2b5b6c', '#d9a441', '#2e6f56', '#c96a42'];
+  const strokeCount = 4 + Math.floor(Math.random() * 4);
+  const strokes: SketchStroke[] = [];
+
+  for (let s = 0; s < strokeCount; s++) {
+    const color = palette[Math.floor(Math.random() * palette.length)];
+    const width = [0.008, 0.016, 0.028][Math.floor(Math.random() * 3)];
+    let x = 0.15 + Math.random() * 0.7;
+    let y = 0.15 + Math.random() * 0.7;
+    const pts: [number, number][] = [[x, y]];
+    const segs = 8 + Math.floor(Math.random() * 10);
+    for (let i = 0; i < segs; i++) {
+      x = clamp01(x + (Math.random() - 0.5) * 0.24);
+      y = clamp01(y + (Math.random() - 0.5) * 0.24);
+      pts.push([Number(x.toFixed(3)), Number(y.toFixed(3))]);
+    }
+    strokes.push({ color, width, pts });
+  }
+  return strokes;
+}

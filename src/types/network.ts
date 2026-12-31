@@ -1,4 +1,6 @@
-export type GameId = 'spectrum' | 'cipher';
+import { SketchMode } from './sketch';
+
+export type GameId = 'spectrum' | 'cipher' | 'sketch';
 
 export type PlayerRole = 'player' | 'spectator_tv';
 
@@ -31,6 +33,7 @@ export interface RoomSettings {
   blindGuessing: boolean; // Spectrum: whether players only see their own needle until reveal
   roundTimerSeconds: number; // 0 = disabled
   pointsToWin: number;
+  sketchMode?: SketchMode; // Sketch: scribblish_finale | scribblish | drawful
 }
 
 export interface NetworkEnvelope<T = unknown> {

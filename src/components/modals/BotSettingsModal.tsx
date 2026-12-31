@@ -3,12 +3,12 @@ import { Bot, Dices, Lock, RefreshCw, X } from 'lucide-react';
 import { botService, GeminiModelInfo } from '../../services/botService';
 
 const DEFAULT_PRESET_MODELS: GeminiModelInfo[] = [
-  { id: 'gemini-3-flash-preview', displayName: 'Gemini 3 Flash Preview (Recommended & Latest)' },
-  { id: 'gemini-3.7-flash', displayName: 'Gemini 3.7 Flash' },
-  { id: 'gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' },
-  { id: 'gemini-2.0-flash', displayName: 'Gemini 2.0 Flash' },
-  { id: 'gemini-2.5-pro', displayName: 'Gemini 2.5 Pro (High intelligence)' },
-  { id: 'gemini-2.0-pro-exp', displayName: 'Gemini 2.0 Pro Experimental' }
+  { id: 'gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen (Recommended Default)' },
+  { id: 'gemini-4-neon', displayName: 'Gemini 4 Neon (High-Performance Reasoning)' },
+  { id: 'gemini-4-carbon', displayName: 'Gemini 4 Carbon (Heavy-Duty Reasoning)' },
+  { id: 'gemini-4-argon', displayName: 'Gemini 4 Argon (Core Tier)' },
+  { id: 'gemini-3.8-flash', displayName: 'Gemini 3.8 Flash (Fast & Efficient)' },
+  { id: 'gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite (Budget)' }
 ];
 
 interface BotSettingsModalProps {
@@ -31,7 +31,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
   const [keyInput, setKeyInput] = useState(apiKey);
   const isInitialCustom = model && !DEFAULT_PRESET_MODELS.some((m) => m.id === model);
   const [selectedModel, setSelectedModel] = useState<string>(
-    isInitialCustom ? 'custom' : model || 'gemini-3-flash-preview'
+    isInitialCustom ? 'custom' : model || 'gemini-4-hydrogen'
   );
   const [customModel, setCustomModel] = useState<string>(isInitialCustom ? model : '');
   const [availableModels, setAvailableModels] = useState<GeminiModelInfo[]>(DEFAULT_PRESET_MODELS);
@@ -74,8 +74,8 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
     e.preventDefault();
     const finalModel =
       selectedModel === 'custom'
-        ? customModel.trim() || 'gemini-3-flash-preview'
-        : selectedModel || 'gemini-3-flash-preview';
+        ? customModel.trim() || 'gemini-4-hydrogen'
+        : selectedModel || 'gemini-4-hydrogen';
     onSaveApiKey(keyInput.trim());
     onSaveModel(finalModel);
     onClose();
@@ -87,7 +87,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
       return;
     }
     const modelToUse =
-      (selectedModel === 'custom' ? customModel.trim() : selectedModel) || 'gemini-3-flash-preview';
+      (selectedModel === 'custom' ? customModel.trim() : selectedModel) || 'gemini-4-hydrogen';
     const formattedModel = modelToUse.startsWith('models/') ? modelToUse : `models/${modelToUse}`;
 
     setTestStatus(`Testing connection with ${modelToUse}...`);
@@ -214,7 +214,7 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
                 type="text"
                 value={customModel}
                 onChange={(e) => setCustomModel(e.target.value)}
-                placeholder="e.g. gemini-3-flash-preview"
+                placeholder="e.g. gemini-4-hydrogen"
                 className="input-print w-full mt-2 px-3.5 py-2 text-xs font-mono"
               />
             )}
@@ -267,10 +267,10 @@ export const BotSettingsModal: React.FC<BotSettingsModalProps> = ({
               onClick={() => {
                 setKeyInput('');
                 onSaveApiKey('');
-                setSelectedModel('gemini-3-flash-preview');
+                setSelectedModel('gemini-4-hydrogen');
                 setCustomModel('');
-                onSaveModel('gemini-3-flash-preview');
-                setTestStatus('API key cleared and model reset to gemini-3-flash-preview.');
+                onSaveModel('gemini-4-hydrogen');
+                setTestStatus('API key cleared and model reset to gemini-4-hydrogen.');
               }}
               className="font-mono text-xs font-bold uppercase text-[#c83e2b] px-2.5 py-2 hover:bg-[#fceae7] rounded transition"
             >

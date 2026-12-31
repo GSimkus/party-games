@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { BotType, Player, PlayerProfile, RoomSettings, NetworkEnvelope, TeamId } from '../types/network';
 import { SpectrumGameState, SpectrumAction } from '../types/spectrum';
 import { CipherGameState, CipherAction, RoundTurn } from '../types/cipher';
+import { SketchGameState, SketchAction } from '../types/sketch';
 import { ConnectionStatus, peerService } from './peerService';
 import {
   evaluateRoundScores,
@@ -15,8 +16,19 @@ import {
   getNextEncryptorId
 } from '../games/cipher/cipherLogic';
 import { generateRandomCipherCode } from '../games/cipher/cipherWordList';
-import { botService } from '../services/botService';
+import {
+  applySketchAction,
+  getAssignedChain,
+  getCurrentStepKind,
+  getExpectedBluffers,
+  getExpectedVoters,
+  getLastDrawingEntry,
+  getLastEntry,
+  initSketchGameState
+} from '../games/sketch/sketchLogic';
+import { DEFAULT_GEMINI_MODEL, botService } from '../services/botService';
 import { localBotService } from '../services/localBotService';
+import { sketchBotService } from '../services/sketchBotService';
 
 interface NetworkContextValue {
   status: ConnectionStatus;
@@ -28,6 +40,7 @@ interface NetworkContextValue {
   roomSettings: RoomSettings;
   spectrumState: SpectrumGameState | null;
   cipherState: CipherGameState | null;
+  sketchState: SketchGameState | null;
   geminiApiKey: string;
   setGeminiApiKey: (key: string) => void;
   geminiModel: string;
@@ -50,6 +63,7 @@ interface NetworkContextValue {
   returnToLobby: () => void;
   dispatchSpectrumAction: (action: SpectrumAction) => void;
   dispatchCipherAction: (action: CipherAction) => void;
+  dispatchSketchAction: (action: SketchAction) => void;
 }
 
 const NetworkContext = createContext<NetworkContextValue | null>(null);
@@ -65,7 +79,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     gameId: 'spectrum',
     blindGuessing: true,
     roundTimerSeconds: 0,
-    pointsToWin: 10
+    pointsToWin: 10,
+    sketchMode: 'scribblish_finale'
   });
 
   const [geminiApiKey, setGeminiApiKeyState] = useState<string>(() => {
@@ -78,7 +93,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const [geminiModel, setGeminiModelState] = useState<string>(() => {
-    return localStorage.getItem('bw_gemini_model') || 'gemini-3-flash-preview';
+    const saved = localStorage.getItem('bw_gemini_model');
+    if (!saved || saved === 'gemini-3-flash-preview') return DEFAULT_GEMINI_MODEL;
+    return saved;
   });
 
   const setGeminiModel = (model: string) => {
@@ -88,6 +105,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [spectrumState, setSpectrumState] = useState<SpectrumGameState | null>(null);
   const [cipherState, setCipherState] = useState<CipherGameState | null>(null);
+  const [sketchState, setSketchState] = useState<SketchGameState | null>(null);
 
   // Keep references for Host state processing
   const hostStateRef = useRef({
@@ -95,6 +113,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     settings: roomSettings,
     spectrum: null as SpectrumGameState | null,
     cipher: null as CipherGameState | null,
+    sketch: null as SketchGameState | null,
     apiKey: geminiApiKey,
     model: geminiModel
   });
@@ -105,10 +124,11 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       settings: roomSettings,
       spectrum: spectrumState,
       cipher: cipherState,
+      sketch: sketchState,
       apiKey: geminiApiKey,
       model: geminiModel
     };
-  }, [players, roomSettings, spectrumState, cipherState, geminiApiKey, geminiModel]);
+  }, [players, roomSettings, spectrumState, cipherState, sketchState, geminiApiKey, geminiModel]);
 
   // Listen to peer connection status
   useEffect(() => {
@@ -132,7 +152,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     updatedPlayers: Player[],
     updatedSettings: RoomSettings,
     specState: SpectrumGameState | null,
-    ciphState: CipherGameState | null
+    ciphState: CipherGameState | null,
+    skState: SketchGameState | null = null
   ) => {
     peerService.broadcast({
       type: 'ROOM_UPDATE',
@@ -142,7 +163,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         players: updatedPlayers,
         settings: updatedSettings,
         spectrumState: specState,
-        cipherState: ciphState
+        cipherState: ciphState,
+        sketchState: skState
       }
     });
   }, []);
@@ -156,7 +178,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const activeGiver = players.find(p => p.id === spectrumState.currentClueGiverId);
       if (activeGiver?.isBot) {
         const timer = setTimeout(async () => {
-          const botModel = activeGiver.botModel || hostStateRef.current.model || 'gemini-3-flash-preview';
+          const botModel = activeGiver.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
           const clueResult = await botService.generateSpectrumClue(
             activeGiver.botType || 'chaos',
             { left: spectrumState.currentCard!.left, right: spectrumState.currentCard!.right },
@@ -184,7 +206,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       botGuessers.forEach((bot, index) => {
         const timer = setTimeout(async () => {
-          const botModel = bot.botModel || hostStateRef.current.model || 'gemini-3-flash-preview';
+          const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
           const guessResult = await botService.generateSpectrumGuess(
             bot.botType || 'chaos',
             { left: spectrumState.currentCard!.left, right: spectrumState.currentCard!.right },
@@ -231,7 +253,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             return;
           }
 
-          const botModel = encryptor.botModel || hostStateRef.current.model || 'gemini-3-flash-preview';
+          const botModel = encryptor.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
           const teamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
           const usedClues = Object.values(teamState.clueHistory).flat();
           const result = await botService.generateCipherClues(
@@ -302,7 +324,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 return;
               }
 
-              const botModel = leadBot.botModel || hostStateRef.current.model || 'gemini-3-flash-preview';
+              const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
               const targetTeamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
               const result = await botService.generateCipherInterceptGuess(
                 leadBot.botType || 'chaos',
@@ -362,7 +384,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 return;
               }
 
-              const botModel = leadBot.botModel || hostStateRef.current.model || 'gemini-3-flash-preview';
+              const botModel = leadBot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
               const teamState = currentTeam === 'white' ? preCheck.whiteTeam : preCheck.blackTeam;
               const result = await botService.generateCipherDecryptGuess(
                 leadBot.botType || 'chaos',
@@ -407,6 +429,217 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     players.map(p => `${p.id}:${p.team}:${p.isBot}`).join(',')
   ]);
 
+  // Sketch Bot Coordinator on Host
+  useEffect(() => {
+    if (!isHost || !sketchState) return;
+    const { phase, roundNumber, currentStepIndex, activeChainIndex } = sketchState;
+
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    if (phase === 'STEP_ACTIVE') {
+      const stepKind = getCurrentStepKind(sketchState);
+      const botPlayers = players.filter((p) => p.isBot);
+
+      botPlayers.forEach((bot, idx) => {
+        const assigned = getAssignedChain(sketchState, bot.id);
+        if (!assigned || sketchState.stepSubmitted[assigned.id]) return;
+
+        const timer = setTimeout(async () => {
+          const pre = hostStateRef.current.sketch;
+          if (
+            !pre ||
+            pre.phase !== 'STEP_ACTIVE' ||
+            pre.roundNumber !== roundNumber ||
+            pre.currentStepIndex !== currentStepIndex ||
+            pre.stepSubmitted[assigned.id]
+          ) {
+            return;
+          }
+
+          const currentChain = pre.chains.find((c) => c.id === assigned.id);
+          if (!currentChain) return;
+          const prev = getLastEntry(currentChain);
+          const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+
+          if (stepKind === 'draw') {
+            const promptText =
+              prev && (prev.kind === 'prompt' || prev.kind === 'caption')
+                ? prev.text
+                : currentChain.originPrompt;
+            const drawn = await sketchBotService.generateDrawing(
+              bot.botType || 'chaos',
+              promptText,
+              hostStateRef.current.apiKey,
+              botModel,
+              bot.systemPrompt
+            );
+
+            const post = hostStateRef.current.sketch;
+            if (
+              !post ||
+              post.phase !== 'STEP_ACTIVE' ||
+              post.roundNumber !== roundNumber ||
+              post.currentStepIndex !== currentStepIndex ||
+              post.stepSubmitted[assigned.id]
+            ) {
+              return;
+            }
+
+            dispatchSketchAction({
+              type: 'SUBMIT_DRAWING',
+              chainId: assigned.id,
+              playerId: bot.id,
+              strokes: drawn.strokes,
+              imageDataUrl: drawn.imageDataUrl
+            });
+          } else {
+            const lastDraw = getLastDrawingEntry(currentChain);
+            const caption = await sketchBotService.generateCaption(
+              bot.botType || 'chaos',
+              lastDraw?.strokes || [],
+              lastDraw?.imageDataUrl,
+              currentChain.category,
+              [currentChain.originPrompt],
+              'caption',
+              hostStateRef.current.apiKey,
+              botModel,
+              bot.systemPrompt
+            );
+
+            const post = hostStateRef.current.sketch;
+            if (
+              !post ||
+              post.phase !== 'STEP_ACTIVE' ||
+              post.roundNumber !== roundNumber ||
+              post.currentStepIndex !== currentStepIndex ||
+              post.stepSubmitted[assigned.id]
+            ) {
+              return;
+            }
+
+            dispatchSketchAction({
+              type: 'SUBMIT_CAPTION',
+              chainId: assigned.id,
+              playerId: bot.id,
+              text: caption
+            });
+          }
+        }, 1200 + idx * 550);
+
+        timers.push(timer);
+      });
+    } else if (phase === 'FINALE_BLUFF') {
+      const chain = sketchState.chains[activeChainIndex];
+      if (!chain) return;
+      const expected = getExpectedBluffers(sketchState, chain);
+      const botBluffers = players.filter(
+        (p) => p.isBot && expected.includes(p.id) && chain.bluffs[p.id] === undefined
+      );
+
+      botBluffers.forEach((bot, idx) => {
+        const timer = setTimeout(async () => {
+          const pre = hostStateRef.current.sketch;
+          if (
+            !pre ||
+            pre.phase !== 'FINALE_BLUFF' ||
+            pre.roundNumber !== roundNumber ||
+            pre.activeChainIndex !== activeChainIndex
+          ) {
+            return;
+          }
+          const currentChain = pre.chains[activeChainIndex];
+          if (!currentChain || currentChain.bluffs[bot.id] !== undefined) return;
+
+          const lastDraw = getLastDrawingEntry(currentChain);
+          const exclude = [currentChain.originPrompt, ...Object.values(currentChain.bluffs)];
+          const botModel = bot.botModel || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
+          const bluff = await sketchBotService.generateCaption(
+            bot.botType || 'chaos',
+            lastDraw?.strokes || [],
+            lastDraw?.imageDataUrl,
+            currentChain.category,
+            exclude,
+            'bluff',
+            hostStateRef.current.apiKey,
+            botModel,
+            bot.systemPrompt
+          );
+
+          const post = hostStateRef.current.sketch;
+          if (
+            !post ||
+            post.phase !== 'FINALE_BLUFF' ||
+            post.roundNumber !== roundNumber ||
+            post.activeChainIndex !== activeChainIndex ||
+            post.chains[activeChainIndex]?.bluffs[bot.id] !== undefined
+          ) {
+            return;
+          }
+
+          dispatchSketchAction({
+            type: 'SUBMIT_BLUFF',
+            chainId: currentChain.id,
+            playerId: bot.id,
+            text: bluff
+          });
+        }, 1200 + idx * 550);
+
+        timers.push(timer);
+      });
+    } else if (phase === 'FINALE_VOTE') {
+      const chain = sketchState.chains[activeChainIndex];
+      if (!chain) return;
+      const expected = getExpectedVoters(sketchState, chain);
+      const botVoters = players.filter(
+        (p) => p.isBot && expected.includes(p.id) && chain.votes[p.id] === undefined
+      );
+
+      botVoters.forEach((bot, idx) => {
+        const timer = setTimeout(() => {
+          const pre = hostStateRef.current.sketch;
+          if (
+            !pre ||
+            pre.phase !== 'FINALE_VOTE' ||
+            pre.roundNumber !== roundNumber ||
+            pre.activeChainIndex !== activeChainIndex
+          ) {
+            return;
+          }
+          const currentChain = pre.chains[activeChainIndex];
+          if (!currentChain || currentChain.votes[bot.id] !== undefined) return;
+
+          const optionId = sketchBotService.pickBotVote(currentChain.voteOptions, bot.id);
+          dispatchSketchAction({
+            type: 'SUBMIT_VOTE',
+            chainId: currentChain.id,
+            voterId: bot.id,
+            optionId
+          });
+        }, 1100 + idx * 450);
+
+        timers.push(timer);
+      });
+    }
+
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+    };
+  }, [
+    isHost,
+    sketchState?.roundNumber,
+    sketchState?.phase,
+    sketchState?.currentStepIndex,
+    sketchState?.activeChainIndex,
+    sketchState ? Object.keys(sketchState.stepSubmitted).length : 0,
+    sketchState?.chains[sketchState.activeChainIndex]
+      ? Object.keys(sketchState.chains[sketchState.activeChainIndex].bluffs).length
+      : 0,
+    sketchState?.chains[sketchState.activeChainIndex]
+      ? Object.keys(sketchState.chains[sketchState.activeChainIndex].votes).length
+      : 0,
+    players.map((p) => `${p.id}:${p.isBot}`).join(',')
+  ]);
+
   const handleIncomingEnvelope = (envelope: NetworkEnvelope) => {
     const { type, payload } = envelope;
 
@@ -417,11 +650,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         settings: RoomSettings;
         spectrumState: SpectrumGameState | null;
         cipherState: CipherGameState | null;
+        sketchState?: SketchGameState | null;
       };
       setPlayers(data.players);
       setRoomSettings(data.settings);
       setSpectrumState(data.spectrumState);
       setCipherState(data.cipherState);
+      setSketchState(data.sketchState || null);
       return;
     }
 
@@ -432,7 +667,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           hostStateRef.current.players,
           hostStateRef.current.settings,
           hostStateRef.current.spectrum,
-          hostStateRef.current.cipher
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
         );
       } else if (type === 'JOIN_REQUEST') {
         const { player } = payload as { player: Player };
@@ -451,7 +687,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           updated,
           hostStateRef.current.settings,
           hostStateRef.current.spectrum,
-          hostStateRef.current.cipher
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
         );
       } else if (type === 'PLAYER_DISCONNECTED') {
         const { playerId } = payload as { playerId: string };
@@ -463,12 +700,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           updated,
           hostStateRef.current.settings,
           hostStateRef.current.spectrum,
-          hostStateRef.current.cipher
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
         );
       } else if (type === 'SPECTRUM_ACTION') {
         processSpectrumActionOnHost(payload as SpectrumAction);
       } else if (type === 'CIPHER_ACTION') {
         processCipherActionOnHost(payload as CipherAction);
+      } else if (type === 'SKETCH_ACTION') {
+        processSketchActionOnHost(payload as SketchAction);
       }
     }
   };
@@ -788,6 +1028,22 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  // Host: Sketch State Machine
+  const processSketchActionOnHost = (action: SketchAction) => {
+    const current = hostStateRef.current.sketch;
+    if (!current) return;
+    const next = applySketchAction(current, action, hostStateRef.current.players);
+    if (next === current) return;
+    setSketchState(next);
+    hostBroadcastRoomUpdate(
+      hostStateRef.current.players,
+      hostStateRef.current.settings,
+      null,
+      null,
+      next
+    );
+  };
+
   const addBot = (
     type: BotType,
     team: TeamId = 'white',
@@ -797,7 +1053,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   ) => {
     if (!isHost) return;
     const botId = `bot-${type}-${Date.now()}`;
-    const botModel = model || hostStateRef.current.model || 'gemini-3-flash-preview';
+    const botModel = model || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
     const cleanModelName = botModel.replace(/^models\//, '').replace(/^gemini-/, '');
     const defaultName =
       type === 'gemini'
@@ -830,21 +1086,21 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const updated = [...players, newBot];
     setPlayers(updated);
-    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState);
+    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
   };
 
   const removeBot = (botId: string) => {
     if (!isHost) return;
     const updated = players.filter(p => p.id !== botId);
     setPlayers(updated);
-    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState);
+    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
   };
 
   const setPlayerTeam = (playerId: string, team: TeamId) => {
     if (!isHost) return;
     const updated = players.map(p => (p.id === playerId ? { ...p, team } : p));
     setPlayers(updated);
-    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState);
+    hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
   };
 
   const createRoom = async (
@@ -902,13 +1158,14 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setPlayers([]);
     setSpectrumState(null);
     setCipherState(null);
+    setSketchState(null);
   };
 
   const updateSettings = (newSettings: Partial<RoomSettings>) => {
     const updated = { ...roomSettings, ...newSettings };
     setRoomSettings(updated);
     if (isHost) {
-      hostBroadcastRoomUpdate(players, updated, spectrumState, cipherState);
+      hostBroadcastRoomUpdate(players, updated, spectrumState, cipherState, sketchState);
     }
   };
 
@@ -919,7 +1176,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const updatedPlayers = players.map(p => (p.id === localPlayer.id ? updated : p));
     setPlayers(updatedPlayers);
     if (isHost) {
-      hostBroadcastRoomUpdate(updatedPlayers, roomSettings, spectrumState, cipherState);
+      hostBroadcastRoomUpdate(updatedPlayers, roomSettings, spectrumState, cipherState, sketchState);
     } else {
       peerService.sendToHost({
         type: 'JOIN_REQUEST',
@@ -936,12 +1193,23 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const initial = initSpectrumGameState(players);
       setSpectrumState(initial);
       setCipherState(null);
-      hostBroadcastRoomUpdate(players, roomSettings, initial, null);
+      setSketchState(null);
+      hostBroadcastRoomUpdate(players, roomSettings, initial, null, null);
     } else if (roomSettings.gameId === 'cipher') {
       const initial = initCipherGameState(players);
       setCipherState(initial);
       setSpectrumState(null);
-      hostBroadcastRoomUpdate(players, roomSettings, null, initial);
+      setSketchState(null);
+      hostBroadcastRoomUpdate(players, roomSettings, null, initial, null);
+    } else if (roomSettings.gameId === 'sketch') {
+      const initial = initSketchGameState(
+        players,
+        roomSettings.sketchMode || 'scribblish_finale'
+      );
+      setSketchState(initial);
+      setSpectrumState(null);
+      setCipherState(null);
+      hostBroadcastRoomUpdate(players, roomSettings, null, null, initial);
     }
   };
 
@@ -949,7 +1217,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!isHost) return;
     setSpectrumState(null);
     setCipherState(null);
-    hostBroadcastRoomUpdate(players, roomSettings, null, null);
+    setSketchState(null);
+    hostBroadcastRoomUpdate(players, roomSettings, null, null, null);
   };
 
   const dispatchSpectrumAction = (action: SpectrumAction) => {
@@ -978,6 +1247,19 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const dispatchSketchAction = (action: SketchAction) => {
+    if (isHost) {
+      processSketchActionOnHost(action);
+    } else {
+      peerService.sendToHost({
+        type: 'SKETCH_ACTION',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: action
+      });
+    }
+  };
+
   return (
     <NetworkContext.Provider
       value={{
@@ -990,6 +1272,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         roomSettings,
         spectrumState,
         cipherState,
+        sketchState,
         geminiApiKey,
         setGeminiApiKey,
         geminiModel,
@@ -1005,7 +1288,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         startActiveGame,
         returnToLobby,
         dispatchSpectrumAction,
-        dispatchCipherAction
+        dispatchCipherAction,
+        dispatchSketchAction
       }}
     >
       {children}
