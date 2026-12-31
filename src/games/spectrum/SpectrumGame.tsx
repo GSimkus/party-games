@@ -207,7 +207,6 @@ export const SpectrumGame: React.FC = () => {
                   placeholder="e.g. A Shark, A Purring Kitten..."
                   maxLength={50}
                   className="input-print w-full px-4 py-3 text-lg font-bold text-center"
-                  autoFocus
                 />
 
                 <input
