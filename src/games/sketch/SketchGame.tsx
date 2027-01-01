@@ -22,6 +22,12 @@ import { CHAOS_CAPTIONS } from './sketchPrompts';
 import { sketchBotService } from '../../services/sketchBotService';
 import { audio } from '../../utils/audioService';
 import {
+  buildHumanTraceRecord,
+  exportTracesJsonl,
+  loadLocalTraces,
+  saveLocalTrace
+} from './traceExport';
+import {
   getAssignedChain,
   getCurrentStepKind,
   getExpectedBluffers,
@@ -49,6 +55,7 @@ export const SketchGame: React.FC = () => {
   } = useNetwork();
 
   const canvasRef = useRef<SketchCanvasHandle | null>(null);
+  const drawStartedAtRef = useRef<number>(Date.now());
   const [draftStrokes, setDraftStrokes] = useState<SketchStroke[]>([]);
   const [captionInput, setCaptionInput] = useState<string>('');
   const [bluffInput, setBluffInput] = useState<string>('');
@@ -57,6 +64,7 @@ export const SketchGame: React.FC = () => {
   useEffect(() => {
     setDraftStrokes([]);
     setCaptionInput('');
+    drawStartedAtRef.current = Date.now();
   }, [sketchState?.roundNumber, sketchState?.currentStepIndex, sketchState?.phase]);
 
   useEffect(() => {
@@ -83,6 +91,22 @@ export const SketchGame: React.FC = () => {
       if (!assignedChain || draftStrokes.length === 0) return;
       audio.playSketchSubmit();
       const imageDataUrl = canvasRef.current?.exportWebP(448, 0.72) || undefined;
+      if (!localPlayer.isHost && localPlayer.traceConsent && !localPlayer.isBot) {
+        const promptForStep =
+          prevEntry && (prevEntry.kind === 'prompt' || prevEntry.kind === 'caption')
+            ? prevEntry.text
+            : assignedChain.originPrompt;
+        saveLocalTrace(
+          buildHumanTraceRecord({
+            prompt: promptForStep,
+            strokes: draftStrokes,
+            canvasAspect: '1:1',
+            evalSignals: {
+              draw_duration_ms: Math.max(0, Date.now() - drawStartedAtRef.current)
+            }
+          })
+        );
+      }
       dispatchSketchAction({
         type: 'SUBMIT_DRAWING',
         chainId: assignedChain.id,
@@ -228,6 +252,9 @@ export const SketchGame: React.FC = () => {
                   : assignedChain?.originPrompt}
                 &rdquo;
               </h2>
+              <span className="font-mono text-[10px] text-[#7a7160] block mt-0.5">
+                Drawings only &mdash; no letters, words, or numbers
+              </span>
             </div>
 
             <SketchCanvas
@@ -767,6 +794,18 @@ export const SketchGame: React.FC = () => {
               <RotateCcw className="w-3.5 h-3.5" strokeWidth={2.5} />
               <span>Play Again</span>
             </button>
+            {loadLocalTraces().length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  void exportTracesJsonl(loadLocalTraces());
+                }}
+                className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-3 py-1.5 text-xs font-mono"
+                title="Download opted-in anonymized drawing traces (.jsonl)"
+              >
+                Export Traces ({loadLocalTraces().length})
+              </button>
+            )}
           </div>
         )}
       </div>

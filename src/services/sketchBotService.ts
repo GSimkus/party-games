@@ -1,7 +1,7 @@
 import { BotType } from '../types/network';
 import { SketchStroke } from '../types/sketch';
 import { buildChaosDoodle, buildProceduralDoodle } from '../games/sketch/doodleLibrary';
-import { CHAOS_CAPTIONS, getDecoyBluffs } from '../games/sketch/sketchPrompts';
+import { CHAOS_CAPTIONS, getDecoyBluffs, getPromptMetadata } from '../games/sketch/sketchPrompts';
 import { renderStrokesToWebP } from '../games/sketch/SketchCanvas';
 import { compileShapePrimitive } from '../games/sketch/shapePrimitives';
 import { DEFAULT_GEMINI_MODEL, botService } from './botService';
@@ -204,9 +204,15 @@ class SketchBotService {
     systemPrompt?: string,
     thinkingLevel?: ThinkingPreference
   ): Promise<{ strokes: SketchStroke[]; imageDataUrl?: string }> {
+    const promptMeta = getPromptMetadata(promptText);
+    const drawablePrompt = promptMeta.visual_brief || promptText;
+
     if (botType === 'gemini' && apiKey?.trim()) {
       try {
-        const prompt = `Draw a recognizable, expressive, colorful vector doodle for the party-game prompt: "${promptText}".
+        const visualHintLine = promptMeta.visual_brief
+          ? `\nVisual staging hint: "${promptMeta.visual_brief}" (no written words or letters in the drawing!).`
+          : '\nNo written words, letters, or numbers in the drawing!';
+        const prompt = `Draw a recognizable, expressive, colorful vector doodle for the party-game prompt: "${promptText}".${visualHintLine}
 Use a 0..100 coordinate canvas ([0,0] top-left, [100,100] bottom-right).
 You may include:
 - optional "bg" canvas background color (e.g. #fffdf8 cream, #dfeff5 sky, #e1f0e6 sage, #f3e7ce parchment, #1f2428 night)
@@ -253,7 +259,7 @@ Schema:
       } catch {
         // Fallback to procedural doodle so Gemini never stalls a round
       }
-      const fallbackStrokes = buildProceduralDoodle(promptText);
+      const fallbackStrokes = buildProceduralDoodle(drawablePrompt);
       return {
         strokes: fallbackStrokes,
         imageDataUrl: renderStrokesToWebP(fallbackStrokes, 384, 0.68) || undefined
@@ -261,7 +267,7 @@ Schema:
     }
 
     if (botType === 'local') {
-      const strokes = buildProceduralDoodle(promptText);
+      const strokes = buildProceduralDoodle(drawablePrompt);
       return {
         strokes,
         imageDataUrl: renderStrokesToWebP(strokes, 384, 0.68) || undefined

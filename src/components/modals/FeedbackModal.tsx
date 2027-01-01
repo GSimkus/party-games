@@ -1,11 +1,18 @@
-import React, { useMemo, useState } from 'react';
-import { Bug, Check, Copy, Download, ExternalLink, MessageSquarePlus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bug, Check, Copy, Download, ExternalLink, MessageSquarePlus, Trash2, X } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import {
   buildFeedbackReport,
   downloadDebugLog,
   FeedbackSnapshot
 } from '../../utils/debugLog';
+import {
+  clearLocalTraces,
+  exportTracesJsonl,
+  getTraceConsent,
+  loadLocalTraces,
+  setTraceConsent
+} from '../../games/sketch/traceExport';
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -20,13 +27,24 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
     sketchState,
     isHost,
     canControlLobby,
-    players
+    players,
+    localPlayer,
+    updateLocalPlayer
   } = useNetwork();
 
   const [kind, setKind] = useState<'bug' | 'feedback'>('bug');
   const [note, setNote] = useState('');
   const [includeLog, setIncludeLog] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [traceConsent, setTraceConsentState] = useState<boolean>(() => getTraceConsent());
+  const [traceCount, setTraceCount] = useState<number>(() => loadLocalTraces().length);
+
+  useEffect(() => {
+    if (isOpen) {
+      setTraceConsentState(getTraceConsent());
+      setTraceCount(loadLocalTraces().length);
+    }
+  }, [isOpen]);
 
   const snapshot: FeedbackSnapshot = useMemo(() => {
     const activeGame = spectrumState
@@ -209,6 +227,62 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
             <p className="font-mono text-[10px] opacity-60 text-center mt-0.5">
               No GitHub account? Use Copy Report or Download Log and send it directly to the host.
             </p>
+          </div>
+
+          {/* Opt-In Anonymized Drawing Trace Collection (Procedrawal v1 JSONL) */}
+          <div className="pt-3 border-t border-dashed border-[#1f2022]/30 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#2b5b6c]">
+                Drawing Dataset (Opt-In)
+              </span>
+              <span className="font-mono text-[10px] opacity-70">
+                {traceCount} saved trace{traceCount === 1 ? '' : 's'}
+              </span>
+            </div>
+            <label className="inline-flex items-start gap-2 font-mono text-[11px] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={traceConsent}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setTraceConsentState(next);
+                  setTraceConsent(next);
+                  if (localPlayer) {
+                    updateLocalPlayer({ traceConsent: next });
+                  }
+                }}
+                className="w-4 h-4 mt-0.5 accent-[#2b5b6c] cursor-pointer shrink-0"
+              />
+              <span>
+                Allow saving my anonymized Pass the Picture drawings &amp; guess outcomes locally (and on the room host) for offline `.jsonl` export. Zero names, IDs, or room codes stored.
+              </span>
+            </label>
+            {traceCount > 0 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void exportTracesJsonl(loadLocalTraces());
+                  }}
+                  className="btn-stamp flex-1 py-1.5 bg-[#e8f2ee] text-[#1f4d43] text-xs font-mono inline-flex items-center justify-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export Traces (.jsonl)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearLocalTraces();
+                    setTraceCount(0);
+                  }}
+                  className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-xs font-mono inline-flex items-center gap-1"
+                  title="Clear locally saved drawing traces"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -18,18 +18,21 @@ describe('shapePrimitives & spatial anchor doodle composition', () => {
       fill: '#f2d64b'
     });
     expect(circle).toHaveLength(2);
-    expect(circle[0].kind).toBe('stroke');
+    expect(circle[0].kind).toBe('fill_poly');
     expect(circle[0].pts.length).toBeGreaterThanOrEqual(16);
-    expect(circle[1].kind).toBe('fill');
-    expect(circle[1].fillPt).toEqual([0.5, 0.4]);
+    expect(circle[1].kind).toBe('stroke');
+    expect(circle[1].pts.length).toBeGreaterThanOrEqual(16);
 
     const rect = compileShapePrimitive({ shape: 'rect', x: 10, y: 20, w: 30, h: 40, fill: '#c83e2b' });
     expect(rect).toHaveLength(2);
-    expect(rect[1].fillPt).toEqual([0.25, 0.4]);
+    expect(rect[0].kind).toBe('fill_poly');
+    expect(rect[0].pts).toHaveLength(4);
+    expect(rect[1].kind).toBe('stroke');
 
     const tri = compileShapePrimitive({ shape: 'triangle', pts: [[50, 10], [80, 70], [20, 70]], fill: '#5aa6c8' });
     expect(tri).toHaveLength(2);
-    expect(tri[0].pts[0]).toEqual(tri[0].pts[tri[0].pts.length - 1]);
+    expect(tri[0].kind).toBe('fill_poly');
+    expect(tri[1].pts[0]).toEqual(tri[1].pts[tri[1].pts.length - 1]);
 
     const arc = compileShapePrimitive({ shape: 'arc', cx: 50, cy: 50, r: 20, startDeg: 0, endDeg: 180 });
     expect(arc).toHaveLength(1);

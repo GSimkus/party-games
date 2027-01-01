@@ -53,6 +53,8 @@ import {
   getLastEntry,
   initSketchGameState
 } from '../games/sketch/sketchLogic';
+import { buildHumanTraceRecord, PlayerGuessEntry, saveLocalTrace } from '../games/sketch/traceExport';
+import { areCaptionsTooSimilar } from '../games/sketch/fuzzyDedupe';
 import { DEFAULT_GEMINI_MODEL, botService } from '../services/botService';
 import { ThinkingPreference } from '../services/geminiPresets';
 import { localBotService } from '../services/localBotService';
@@ -1259,6 +1261,81 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const recordedHostTracesRef = useRef<Set<string>>(new Set());
+
+  // Host-side aggregation of opted-in human drawings + natural guess/vote outcomes on CHAIN_REVEAL
+  useEffect(() => {
+    if (!isHost || !sketchState || sketchState.phase !== 'CHAIN_REVEAL') return;
+
+    sketchState.chains.forEach((chain) => {
+      const totalVotes = Object.keys(chain.votes).length;
+      const truthVotes = Object.values(chain.votes).filter((optId) => optId === '__truth__').length;
+      const lastDrawIndex = (() => {
+        for (let i = chain.entries.length - 1; i >= 0; i--) {
+          if (chain.entries[i].kind === 'draw') return i;
+        }
+        return -1;
+      })();
+
+      chain.entries.forEach((entry, idx) => {
+        if (entry.kind !== 'draw') return;
+        const author = players.find((p) => p.id === entry.authorId);
+        // Strict opt-in check: only record non-bot humans who explicitly opted in
+        if (!author || author.isBot || !author.traceConsent) return;
+
+        const dedupeKey = `${sketchState.roundNumber}:${chain.id}:${idx}`;
+        if (recordedHostTracesRef.current.has(dedupeKey)) return;
+        recordedHostTracesRef.current.add(dedupeKey);
+
+        const prev = idx > 0 ? chain.entries[idx - 1] : null;
+        const promptText =
+          prev && (prev.kind === 'prompt' || prev.kind === 'caption')
+            ? prev.text
+            : chain.originPrompt;
+
+        const guesses: PlayerGuessEntry[] = [];
+        const next = chain.entries[idx + 1];
+        if (next && next.kind === 'caption' && next.text.trim()) {
+          guesses.push({
+            text: next.text.trim().slice(0, 80),
+            was_correct: areCaptionsTooSimilar(next.text, promptText),
+            round_stage: 'caption'
+          });
+        }
+        if (idx === lastDrawIndex) {
+          Object.values(chain.bluffs).forEach((b) => {
+            if (b.trim()) {
+              guesses.push({
+                text: b.trim().slice(0, 80),
+                was_correct: areCaptionsTooSimilar(b, chain.originPrompt),
+                round_stage: 'guess'
+              });
+            }
+          });
+        }
+
+        const isFinalDrawing = idx === lastDrawIndex;
+        saveLocalTrace(
+          buildHumanTraceRecord({
+            prompt: promptText,
+            strokes: entry.strokes,
+            canvasAspect: '1:1',
+            evalSignals: {
+              player_guesses: guesses.length > 0 ? guesses : undefined,
+              ...(isFinalDrawing && totalVotes > 0
+                ? {
+                    guess_correct: truthVotes > 0,
+                    truth_votes: truthVotes,
+                    total_votes: totalVotes
+                  }
+                : {})
+            }
+          })
+        );
+      });
+    });
+  }, [isHost, sketchState?.phase, sketchState?.roundNumber, sketchState?.chains, players]);
+
   // Bidding War Bot Coordinator on Host
   useEffect(() => {
     if (!isHost || !biddingWarState) return;
@@ -1486,7 +1563,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } else if (currentSettings.gameId === 'sketch') {
       const initial = initSketchGameState(
         activeSeats,
-        currentSettings.sketchMode || 'pass_and_bluff'
+        currentSettings.sketchMode || 'pass_and_bluff',
+        1,
+        {},
+        currentSettings.sketchDecks
       );
       setSketchState(initial);
       setSpectrumState(null);

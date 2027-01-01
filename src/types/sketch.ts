@@ -1,5 +1,5 @@
 export interface SketchStroke {
-  kind?: 'stroke' | 'fill' | 'bg'; // Defaults to 'stroke' for backwards compatibility
+  kind?: 'stroke' | 'fill' | 'fill_poly' | 'bg'; // Defaults to 'stroke' for backwards compatibility
   color: string;
   width: number; // Relative to canvas width (e.g. 0.008, 0.016, 0.03)
   pts: [number, number][]; // Normalized 0..1 coordinates
@@ -58,6 +58,8 @@ export interface SketchGameState {
   /** Per-player round delta for the active finale reveal */
   lastFinalePoints: Record<string, number>;
   roundNumber: number;
+  /** Optional active prompt deck categories chosen in lobby */
+  allowedCategories?: string[];
 }
 
 export type SketchAction =

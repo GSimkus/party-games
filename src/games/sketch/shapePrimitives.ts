@@ -49,10 +49,10 @@ export function compileShapePrimitive(raw: any): SketchStroke[] {
       const a = (i / segs) * Math.PI * 2;
       pts.push([clamp01(cx + Math.cos(a) * rx), clamp01(cy + Math.sin(a) * ry)]);
     }
-    out.push({ kind: 'stroke', color: strokeColor, width, pts });
     if (fillColor) {
-      out.push({ kind: 'fill', color: fillColor, width: 0, pts: [], fillPt: [clamp01(cx), clamp01(cy)] });
+      out.push({ kind: 'fill_poly', color: fillColor, width: 0, pts: pts.slice(0, -1) });
     }
+    out.push({ kind: 'stroke', color: strokeColor, width, pts });
     return out;
   }
 
@@ -72,16 +72,10 @@ export function compileShapePrimitive(raw: any): SketchStroke[] {
       [clamp01(x), clamp01(y2)],
       [clamp01(x), clamp01(y)]
     ];
-    out.push({ kind: 'stroke', color: strokeColor, width, pts });
     if (fillColor) {
-      out.push({
-        kind: 'fill',
-        color: fillColor,
-        width: 0,
-        pts: [],
-        fillPt: [clamp01(x + w / 2), clamp01(y + h / 2)]
-      });
+      out.push({ kind: 'fill_poly', color: fillColor, width: 0, pts: pts.slice(0, -1) });
     }
+    out.push({ kind: 'stroke', color: strokeColor, width, pts });
     return out;
   }
 
@@ -114,13 +108,10 @@ export function compileShapePrimitive(raw: any): SketchStroke[] {
     if (first[0] !== last[0] || first[1] !== last[1]) {
       pts.push([first[0], first[1]]);
     }
-    out.push({ kind: 'stroke', color: strokeColor, width, pts });
     if (fillColor) {
-      const unique = pts.slice(0, -1);
-      const avgX = unique.reduce((s, p) => s + p[0], 0) / unique.length;
-      const avgY = unique.reduce((s, p) => s + p[1], 0) / unique.length;
-      out.push({ kind: 'fill', color: fillColor, width: 0, pts: [], fillPt: [clamp01(avgX), clamp01(avgY)] });
+      out.push({ kind: 'fill_poly', color: fillColor, width: 0, pts: pts.slice(0, -1) });
     }
+    out.push({ kind: 'stroke', color: strokeColor, width, pts });
     return out;
   }
 

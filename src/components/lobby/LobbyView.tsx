@@ -23,6 +23,7 @@ import { GameSetupPanel } from './GameSetupPanel';
 import { localBotService, LocalBotState } from '../../services/localBotService';
 import { APP_PROTOCOL, BRAND } from '../../config/brand';
 import { audio } from '../../utils/audioService';
+import { getTraceConsent } from '../../games/sketch/traceExport';
 
 const AVATARS = ['🧠', '🦊', '🐯', '🐙', '🚀', '💎', '🍕', '🍄', '🦄', '⚡', '🦉', '🎨'];
 const COLORS = [
@@ -99,7 +100,8 @@ export const LobbyView: React.FC = () => {
           color,
           role: 'player',
           team,
-          ready: false
+          ready: false,
+          traceConsent: getTraceConsent()
         }).catch(() => {
           // Stay on entry screen with room code pre-filled so user can retry
         });
@@ -137,7 +139,8 @@ export const LobbyView: React.FC = () => {
       color,
       role: targetRole,
       team,
-      ready: targetRole === 'spectator_tv' ? true : false
+      ready: targetRole === 'spectator_tv' ? true : false,
+      traceConsent: getTraceConsent()
     });
   };
 
@@ -153,7 +156,8 @@ export const LobbyView: React.FC = () => {
       color,
       role,
       team,
-      ready: false
+      ready: false,
+      traceConsent: getTraceConsent()
     });
   };
 

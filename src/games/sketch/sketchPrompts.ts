@@ -1,18 +1,76 @@
+export type PromptBucket =
+  | 'single_noun'
+  | 'two_object_combo'
+  | 'action_scene'
+  | 'zany_abstract';
+
+export interface PromptMetadata {
+  prompt_id: string;
+  display_prompt: string;
+  visual_brief?: string;
+  bucket: PromptBucket;
+  visual_nouns?: string[];
+  allow_local_bot?: boolean;
+}
+
 export interface SketchPrompt {
   text: string;
   category: SketchPromptCategory;
+  prompt_id?: string;
+  visual_brief?: string;
+  bucket?: PromptBucket;
+  visual_nouns?: string[];
+  allow_local_bot?: boolean;
 }
 
 export type SketchPromptCategory =
+  | 'easy'
   | 'animals'
   | 'food'
   | 'sci_fi'
   | 'everyday'
-  | 'chaos'
   | 'nature'
+  | 'chaos'
   | 'zany';
 
+export const SKETCH_DECK_OPTIONS: Array<{ id: SketchPromptCategory; label: string }> = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'animals', label: 'Animals' },
+  { id: 'food', label: 'Food' },
+  { id: 'sci_fi', label: 'Sci-Fi' },
+  { id: 'everyday', label: 'Everyday' },
+  { id: 'nature', label: 'Nature' },
+  { id: 'chaos', label: 'Chaos' },
+  { id: 'zany', label: 'Zany' }
+];
+
 export const SKETCH_PROMPTS: SketchPrompt[] = [
+  // Easy Mode: Crisp single subjects & iconic objects
+  { text: 'Sleepy dragon', category: 'easy', bucket: 'single_noun', visual_nouns: ['dragon'] },
+  { text: 'Haunted lighthouse', category: 'easy', bucket: 'single_noun', visual_nouns: ['lighthouse', 'ghost'] },
+  { text: 'Melting snowman', category: 'easy', bucket: 'single_noun', visual_nouns: ['snowman'] },
+  { text: 'Giant octopus', category: 'easy', bucket: 'single_noun', visual_nouns: ['octopus'] },
+  { text: 'Pirate ship', category: 'easy', bucket: 'single_noun', visual_nouns: ['ship'] },
+  { text: 'Angry volcano', category: 'easy', bucket: 'single_noun', visual_nouns: ['volcano'] },
+  { text: 'Flying saucer', category: 'easy', bucket: 'single_noun', visual_nouns: ['ufo'] },
+  { text: 'Birthday cake', category: 'easy', bucket: 'single_noun', visual_nouns: ['cake'] },
+  { text: 'Campfire', category: 'easy', bucket: 'single_noun', visual_nouns: ['fire'] },
+  { text: 'Hot air balloon', category: 'easy', bucket: 'single_noun', visual_nouns: ['balloon'] },
+  { text: 'Treasure chest', category: 'easy', bucket: 'single_noun', visual_nouns: ['chest'] },
+  { text: 'Potted cactus', category: 'easy', bucket: 'single_noun', visual_nouns: ['cactus'] },
+  { text: 'Rocket ship', category: 'easy', bucket: 'single_noun', visual_nouns: ['rocket'] },
+  { text: 'Friendly ghost', category: 'easy', bucket: 'single_noun', visual_nouns: ['ghost'] },
+  { text: 'Skateboard', category: 'easy', bucket: 'single_noun', visual_nouns: ['skateboard'] },
+  { text: 'Treehouse', category: 'easy', bucket: 'single_noun', visual_nouns: ['tree', 'house'] },
+  { text: 'Giant pizza', category: 'easy', bucket: 'single_noun', visual_nouns: ['pizza'] },
+  { text: 'Golden crown', category: 'easy', bucket: 'single_noun', visual_nouns: ['crown'] },
+  { text: 'Submarine', category: 'easy', bucket: 'single_noun', visual_nouns: ['submarine'] },
+  { text: 'Windmill', category: 'easy', bucket: 'single_noun', visual_nouns: ['windmill'] },
+  { text: 'Smiling sun', category: 'easy', bucket: 'single_noun', visual_nouns: ['sun'] },
+  { text: 'Umbrella in rain', category: 'easy', bucket: 'single_noun', visual_nouns: ['umbrella', 'rain'] },
+  { text: 'Penguin', category: 'easy', bucket: 'single_noun', visual_nouns: ['penguin'] },
+  { text: 'Bicycle', category: 'easy', bucket: 'single_noun', visual_nouns: ['bicycle'] },
+
   // Animals doing absurd things
   { text: 'Shark riding a bicycle', category: 'animals' },
   { text: 'Cat wearing a tiny crown', category: 'animals' },
@@ -72,7 +130,7 @@ export const SKETCH_PROMPTS: SketchPrompt[] = [
   { text: 'Mermaid sunbathing on a toaster', category: 'sci_fi' },
   { text: 'Ninja hiding behind a tiny lamp', category: 'sci_fi' },
   { text: 'Zombie ordering a salad', category: 'sci_fi' },
-  { text: 'Time traveler losing his watch', category: 'sci_fi' },
+  { text: 'Wizard chasing a flying watch', category: 'sci_fi', bucket: 'action_scene', visual_nouns: ['wizard', 'watch'] },
   { text: 'Knight fighting a giant snail', category: 'sci_fi' },
   { text: 'UFO abducting a lawn flamingo', category: 'sci_fi' },
   { text: 'Genie granting a sandwich wish', category: 'sci_fi' },
@@ -115,7 +173,7 @@ export const SKETCH_PROMPTS: SketchPrompt[] = [
   { text: 'Mountain wearing a winter scarf', category: 'nature' },
   { text: 'Mushroom house with chimney smoke', category: 'nature' },
   { text: 'Lightning bolt hitting a sandwich', category: 'nature' },
-  { text: 'Acorn dreaming of being a forest', category: 'nature' },
+  { text: 'Tiny acorn wearing a tiny crown', category: 'nature', bucket: 'two_object_combo', visual_nouns: ['acorn', 'crown'] },
   { text: 'Waterfall pouring out of a teacup', category: 'nature' },
   { text: 'Campfire roasting a marshmallow', category: 'nature' },
   { text: 'Comet racing a paper airplane', category: 'nature' },
@@ -124,7 +182,7 @@ export const SKETCH_PROMPTS: SketchPrompt[] = [
   { text: 'Starfish stuck on a disco ball', category: 'nature' },
 
   // Pure Chaos / Party Energy
-  { text: 'Tax audit on a haunted house', category: 'chaos' },
+  { text: 'Ghost stealing a treasure chest', category: 'chaos', bucket: 'action_scene', visual_nouns: ['ghost', 'chest'] },
   { text: 'Haunted vending machine', category: 'chaos' },
   { text: 'Tiny king yelling at a fish', category: 'chaos' },
   { text: 'Wedding cake falling off a cliff', category: 'chaos' },
@@ -133,7 +191,7 @@ export const SKETCH_PROMPTS: SketchPrompt[] = [
   { text: 'Bowling ball hitting rubber ducks', category: 'chaos' },
   { text: 'Grandma doing a skateboard kickflip', category: 'chaos' },
   { text: 'Traffic jam of baby strollers', category: 'chaos' },
-  { text: 'Trophy awarded for best nap', category: 'chaos' },
+  { text: 'Bear sleeping inside a giant trophy', category: 'chaos', bucket: 'two_object_combo', visual_nouns: ['bear', 'trophy'] },
   { text: 'Pirate map leading to the fridge', category: 'chaos' },
   { text: 'Singing cactus in a spotlight', category: 'chaos' },
   { text: 'Baby driving a tiny forklift', category: 'chaos' },
@@ -146,31 +204,201 @@ export const SKETCH_PROMPTS: SketchPrompt[] = [
   { text: 'Heart racing a bicycle uphill', category: 'chaos' },
 
   // Zany & Varied Sentence Structures (first-person, exclamations, questions, mini-stories)
-  { text: 'A monkey on a unicycle', category: 'zany' },
-  { text: "My dad can't stop sneezing", category: 'zany' },
-  { text: "Help, I'm buried under a pile of bananas!", category: 'zany' },
-  { text: 'Who put a goldfish in my coffee?!', category: 'zany' },
-  { text: 'The microwave is gaining sentience', category: 'zany' },
-  { text: 'I accidentally adopted three raccoons', category: 'zany' },
-  { text: "Don't look now, the toaster is staring", category: 'zany' },
-  { text: 'Local goose steals the mayor’s hat', category: 'zany' },
-  { text: 'My shadow refuses to go to work', category: 'zany' },
-  { text: 'Urgent meeting: who ate the last taco?', category: 'zany' },
-  { text: 'Oops, I shrunk the family car', category: 'zany' },
-  { text: 'That cloud looks suspiciously like a horse', category: 'zany' },
-  { text: 'Grandpa won the breakdance trophy', category: 'zany' },
-  { text: 'Sorry I’m late, a turtle blocked the door', category: 'zany' },
-  { text: 'My umbrella joined a tornado', category: 'zany' },
-  { text: 'Why is the moon wearing sunglasses?', category: 'zany' },
-  { text: 'I think my cactus is mad at me', category: 'zany' },
-  { text: 'Emergency landing on a giant waffle!', category: 'zany' },
-  { text: 'Wait... did that sandwich just blink?', category: 'zany' },
-  { text: 'Mom said no more pet volcanoes', category: 'zany' },
-  { text: 'Breaking news: penguin elected captain', category: 'zany' },
-  { text: 'Never trust a smiling alarm clock', category: 'zany' },
-  { text: 'I lost my keys inside a marshmallow', category: 'zany' },
-  { text: 'The Wi-Fi ghost stole my homework', category: 'zany' }
+  {
+    text: 'A monkey on a unicycle',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'monkey riding a unicycle',
+    visual_nouns: ['monkey', 'unicycle']
+  },
+  {
+    text: "My dad can't stop sneezing",
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'man sneezing with flying tissues',
+    visual_nouns: ['man', 'tissue']
+  },
+  {
+    text: "Help, I'm buried under a pile of bananas!",
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'person stuck under a giant pile of bananas',
+    visual_nouns: ['person', 'banana']
+  },
+  {
+    text: 'Who put a goldfish in my coffee?!',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'fish swimming inside a coffee mug',
+    visual_nouns: ['fish', 'coffee', 'mug']
+  },
+  {
+    text: 'The microwave is gaining sentience',
+    category: 'zany',
+    bucket: 'zany_abstract',
+    visual_brief: 'microwave with glowing eyes and robot arms',
+    visual_nouns: ['microwave', 'robot']
+  },
+  {
+    text: 'I accidentally adopted three raccoons',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'three raccoons wearing collars',
+    visual_nouns: ['raccoon']
+  },
+  {
+    text: "Don't look now, the toaster is staring",
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'toaster with big staring eyes',
+    visual_nouns: ['toaster', 'eyes']
+  },
+  {
+    text: 'Local goose steals the mayor’s hat',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'bird running away holding a top hat',
+    visual_nouns: ['bird', 'hat']
+  },
+  {
+    text: 'A dog walked by its own leash',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'dog chasing a floating leash',
+    visual_nouns: ['dog', 'leash']
+  },
+  {
+    text: 'Emergency: giant crab stole my taco!',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'giant crab running away holding a taco',
+    visual_nouns: ['crab', 'taco']
+  },
+  {
+    text: 'Oops, I shrunk the family car',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'person holding a tiny car in hand',
+    visual_nouns: ['person', 'car']
+  },
+  {
+    text: 'That cloud looks suspiciously like a horse',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'fluffy cloud shaped like a horse in the sky',
+    visual_nouns: ['cloud', 'horse']
+  },
+  {
+    text: 'Grandpa won the breakdance trophy',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'old man spinning upside down next to a trophy',
+    visual_nouns: ['man', 'trophy']
+  },
+  {
+    text: 'Sorry I’m late, a turtle blocked the door',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'giant turtle sitting in front of a house door',
+    visual_nouns: ['turtle', 'door']
+  },
+  {
+    text: 'My umbrella joined a tornado',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'umbrella flying inside a spinning tornado',
+    visual_nouns: ['umbrella', 'tornado']
+  },
+  {
+    text: 'Why is the moon wearing sunglasses?',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'crescent moon wearing sunglasses',
+    visual_nouns: ['moon', 'sunglasses']
+  },
+  {
+    text: 'I think my cactus is mad at me',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'potted cactus with angry eyebrows',
+    visual_nouns: ['cactus']
+  },
+  {
+    text: 'Emergency landing on a giant waffle!',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'airplane landing on a giant waffle',
+    visual_nouns: ['airplane', 'waffle']
+  },
+  {
+    text: 'Wait... did that sandwich just blink?',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'sandwich with two wide eyes',
+    visual_nouns: ['sandwich', 'eyes']
+  },
+  {
+    text: 'Mom said no more pet volcanoes',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'small volcano on a leash',
+    visual_nouns: ['volcano']
+  },
+  {
+    text: 'Breaking news: penguin elected captain',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'penguin wearing a captain hat on a boat',
+    visual_nouns: ['penguin', 'hat', 'boat']
+  },
+  {
+    text: 'Never trust a smiling alarm clock',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'alarm clock with a sneaky grin',
+    visual_nouns: ['clock']
+  },
+  {
+    text: 'I lost my keys inside a marshmallow',
+    category: 'zany',
+    bucket: 'two_object_combo',
+    visual_brief: 'key sticking out of a giant marshmallow',
+    visual_nouns: ['key', 'marshmallow']
+  },
+  {
+    text: 'The Wi-Fi ghost stole my homework',
+    category: 'zany',
+    bucket: 'action_scene',
+    visual_brief: 'ghost flying away holding paper sheets',
+    visual_nouns: ['ghost', 'paper']
+  }
 ];
+
+export function slugifyPromptId(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'custom-prompt'
+  );
+}
+
+export function getPromptMetadata(promptText: string): PromptMetadata {
+  const clean = promptText.trim();
+  const match = SKETCH_PROMPTS.find((p) => p.text.toLowerCase() === clean.toLowerCase());
+  const defaultBucket: PromptBucket =
+    match?.category === 'zany' ? 'zany_abstract' : 'two_object_combo';
+
+  return {
+    prompt_id: match?.prompt_id || slugifyPromptId(clean),
+    display_prompt: match?.text || clean,
+    visual_brief: match?.visual_brief,
+    bucket: match?.bucket || defaultBucket,
+    visual_nouns: match?.visual_nouns,
+    allow_local_bot: match?.allow_local_bot ?? true
+  };
+}
 
 export const CHAOS_CAPTIONS = [
   'Suspicious rectangle with vibes',
@@ -200,14 +428,24 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
-export function dealUniquePrompts(count: number, excludeTexts: string[] = []): SketchPrompt[] {
+export function dealUniquePrompts(
+  count: number,
+  excludeTexts: string[] = [],
+  allowedCategories?: SketchPromptCategory[]
+): SketchPrompt[] {
   const exclude = new Set(excludeTexts.map((t) => t.toLowerCase()));
-  const pool = shuffle(SKETCH_PROMPTS.filter((p) => !exclude.has(p.text.toLowerCase())));
+  const allowedSet =
+    allowedCategories && allowedCategories.length > 0 ? new Set(allowedCategories) : null;
+  const source = allowedSet
+    ? SKETCH_PROMPTS.filter((p) => allowedSet.has(p.category))
+    : SKETCH_PROMPTS;
+  const safeSource = source.length > 0 ? source : SKETCH_PROMPTS;
+  const pool = shuffle(safeSource.filter((p) => !exclude.has(p.text.toLowerCase())));
   if (pool.length >= count) {
     return pool.slice(0, count);
   }
   // Wrap around if we somehow exhaust the deck
-  const fallback = shuffle(SKETCH_PROMPTS);
+  const fallback = shuffle(safeSource);
   const result = [...pool];
   let idx = 0;
   while (result.length < count) {

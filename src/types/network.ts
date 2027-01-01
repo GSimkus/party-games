@@ -1,4 +1,5 @@
 import { SketchMode } from './sketch';
+import { SketchPromptCategory } from '../games/sketch/sketchPrompts';
 import { ThinkingPreference } from '../services/geminiPresets';
 
 export type GameId = 'spectrum' | 'cipher' | 'sketch' | 'bidding_war' | 'cancel_out' | 'poison_pill';
@@ -32,6 +33,7 @@ export interface Player {
   botThinkingLevel?: ThinkingPreference;
   ownerId?: string; // Peer ID of the device that added/owns this bot (drives BYOK Gemini calls)
   systemPrompt?: string;
+  traceConsent?: boolean; // Explicit opt-in to record anonymized Sketch traces for offline dataset export
 }
 
 export type PlayerProfile = Omit<Player, 'id' | 'connected' | 'isHost'>;
@@ -44,6 +46,7 @@ export interface RoomSettings {
   roundTimerSeconds: number; // 0 = disabled
   pointsToWin: number;
   sketchMode?: SketchMode; // Sketch: pass_and_bluff | pass_the_picture | doodle_lie
+  sketchDecks?: SketchPromptCategory[]; // Sketch: subset of prompt categories (undefined = all)
   cipherConsensusMode?: CipherConsensusMode; // Cipher: rotating (default) | voting
   cancelOutRounds?: number; // Cancel-Out: undefined = auto (max(4, players * 2))
   cancelOutDeck?: 'easy' | 'standard'; // Cancel-Out: concrete everyday words (easy) vs spicy/abstract (standard)

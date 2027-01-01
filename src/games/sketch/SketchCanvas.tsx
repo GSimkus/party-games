@@ -46,7 +46,7 @@ interface SketchCanvasProps {
   className?: string;
 }
 
-const MIN_POINT_DIST = 0.006;
+const MIN_POINT_DIST = 0.004;
 
 export function getActiveBgColor(strokes: SketchStroke[]): string {
   for (let i = strokes.length - 1; i >= 0; i--) {
@@ -59,7 +59,7 @@ export function getActiveBgColor(strokes: SketchStroke[]): string {
 
 function getEffectiveItemWeight(s: SketchStroke): number {
   if (s.kind === 'bg') return 1;
-  if (s.kind === 'fill') return 3;
+  if (s.kind === 'fill' || s.kind === 'fill_poly') return 3;
   return Math.max(1, s.pts.length);
 }
 
@@ -89,6 +89,23 @@ function renderStrokes(
       currentBg = item.color || SKETCH_PAPER_BG;
       ctx.fillStyle = currentBg;
       ctx.fillRect(0, 0, cssW, cssH);
+      drawn += weight;
+      continue;
+    }
+
+    if (kind === 'fill_poly') {
+      if (item.pts && item.pts.length >= 3) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(item.pts[0][0] * cssW, item.pts[0][1] * cssH);
+        for (let i = 1; i < item.pts.length; i++) {
+          ctx.lineTo(item.pts[i][0] * cssW, item.pts[i][1] * cssH);
+        }
+        ctx.closePath();
+        ctx.fillStyle = item.color;
+        ctx.fill();
+        ctx.restore();
+      }
       drawn += weight;
       continue;
     }
@@ -149,7 +166,7 @@ export function renderStrokesToWebP(
   if (typeof document === 'undefined') return '';
   const canvas = document.createElement('canvas');
   canvas.width = size;
-  canvas.height = Math.round(size * 0.75);
+  canvas.height = size;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return '';
   renderStrokes(ctx, canvas.width, canvas.height, canvas.width, canvas.height, strokes);
@@ -429,6 +446,14 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       isDrawingRef.current = false;
       const finished = activeStrokeRef.current;
       activeStrokeRef.current = null;
+      // Preserve exact final release point if distinct from last recorded sample
+      if (e && finished.pts.length > 0) {
+        const endPt = getNormalizedPoint(e);
+        const last = finished.pts[finished.pts.length - 1];
+        if (endPt && (endPt[0] !== last[0] || endPt[1] !== last[1])) {
+          finished.pts.push(endPt);
+        }
+      }
       if (onChange) {
         onChange([...strokes, finished]);
       }
@@ -450,7 +475,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         {/* Canvas frame styled like a clamped sketchpad sheet */}
         <div
           ref={viewportRef}
-          className="relative w-full aspect-[4/3] border-[3px] border-[#1f2022] rounded-lg shadow-[5px_5px_0_#1f2022] overflow-hidden"
+          className="relative w-full max-w-[520px] mx-auto aspect-square border-[3px] border-[#1f2022] rounded-lg shadow-[5px_5px_0_#1f2022] overflow-hidden"
           style={{ backgroundColor: activeBg }}
         >
           <canvas

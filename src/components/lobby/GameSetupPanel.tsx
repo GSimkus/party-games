@@ -27,6 +27,7 @@ import {
   TeamId
 } from '../../types/network';
 import { SketchMode } from '../../types/sketch';
+import { SKETCH_DECK_OPTIONS, SketchPromptCategory } from '../../games/sketch/sketchPrompts';
 import { ThinkingPreference } from '../../services/geminiPresets';
 import {
   GAME_META,
@@ -307,20 +308,58 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
                 )}
 
                 {gameId === 'sketch' && (
-                  <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold">
-                    <span>Mode:</span>
-                    <select
-                      value={roomSettings.sketchMode || 'pass_and_bluff'}
-                      onChange={(e) =>
-                        onUpdateSettings({ sketchMode: e.target.value as SketchMode })
-                      }
-                      className="input-print px-2 py-1 text-xs font-bold text-[#1f2022]"
-                    >
-                      <option value="pass_and_bluff">Pass the Picture + Doodle-Lie</option>
-                      <option value="pass_the_picture">Pass the Picture (Classic)</option>
-                      <option value="doodle_lie">Doodle-Lie (Quick Play)</option>
-                    </select>
-                  </label>
+                  <div className="flex flex-col gap-2 w-full lg:w-auto">
+                    <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold">
+                      <span>Mode:</span>
+                      <select
+                        value={roomSettings.sketchMode || 'pass_and_bluff'}
+                        onChange={(e) =>
+                          onUpdateSettings({ sketchMode: e.target.value as SketchMode })
+                        }
+                        className="input-print px-2 py-1 text-xs font-bold text-[#1f2022]"
+                      >
+                        <option value="pass_and_bluff">Pass the Picture + Doodle-Lie</option>
+                        <option value="pass_the_picture">Pass the Picture (Classic)</option>
+                        <option value="doodle_lie">Doodle-Lie (Quick Play)</option>
+                      </select>
+                    </label>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="font-mono text-[10px] uppercase font-bold opacity-70 mr-1">
+                        Decks:
+                      </span>
+                      {SKETCH_DECK_OPTIONS.map((deck) => {
+                        const activeDecks: SketchPromptCategory[] =
+                          roomSettings.sketchDecks && roomSettings.sketchDecks.length > 0
+                            ? roomSettings.sketchDecks
+                            : SKETCH_DECK_OPTIONS.map((d) => d.id);
+                        const isSelected = activeDecks.includes(deck.id);
+                        return (
+                          <button
+                            key={deck.id}
+                            type="button"
+                            onClick={() => {
+                              const next = isSelected
+                                ? activeDecks.filter((id) => id !== deck.id)
+                                : [...activeDecks, deck.id];
+                              if (next.length === 0) return; // Keep at least 1 deck active
+                              onUpdateSettings({
+                                sketchDecks:
+                                  next.length === SKETCH_DECK_OPTIONS.length ? undefined : next
+                              });
+                            }}
+                            className={`px-2 py-0.5 rounded border font-mono text-[10px] font-bold uppercase transition ${
+                              isSelected
+                                ? 'bg-[#2b5b6c] text-[#faf6ec] border-[#1f2022]'
+                                : 'bg-[#ede5d4] text-[#5b564b] border-[#b8ae99] opacity-70 hover:opacity-100'
+                            }`}
+                            title={isSelected ? `Exclude ${deck.label} prompts` : `Include ${deck.label} prompts`}
+                          >
+                            {deck.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
 
                 {gameId === 'bidding_war' && (

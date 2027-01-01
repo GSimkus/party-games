@@ -8,7 +8,7 @@ import {
   SketchStepKind,
   VoteOption
 } from '../../types/sketch';
-import { dealUniquePrompts, getDecoyBluffs } from './sketchPrompts';
+import { dealUniquePrompts, getDecoyBluffs, SketchPromptCategory } from './sketchPrompts';
 import { areCaptionsTooSimilar } from './fuzzyDedupe';
 
 export function getStepSchedule(mode: SketchMode): SketchStepKind[] {
@@ -44,7 +44,8 @@ export function initSketchGameState(
   players: Player[],
   mode: SketchMode = 'pass_and_bluff',
   roundNumber = 1,
-  existingScores: Record<string, number> = {}
+  existingScores: Record<string, number> = {},
+  allowedCategories?: SketchPromptCategory[]
 ): SketchGameState {
   const active = getActiveSketchPlayers(players);
   const playerOrder = shuffle(active.map((p) => p.id));
@@ -55,7 +56,7 @@ export function initSketchGameState(
     playerOrder.length === 2 && baseSchedule.length > 2
       ? baseSchedule.slice(0, 2)
       : baseSchedule;
-  const prompts = dealUniquePrompts(Math.max(1, playerOrder.length));
+  const prompts = dealUniquePrompts(Math.max(1, playerOrder.length), [], allowedCategories);
 
   const chains: SketchChain[] = playerOrder.map((ownerId, idx) => {
     const prompt = prompts[idx % prompts.length];
@@ -89,7 +90,8 @@ export function initSketchGameState(
     activeChainIndex: 0,
     scores,
     lastFinalePoints: {},
-    roundNumber
+    roundNumber,
+    allowedCategories
   };
 }
 
@@ -508,11 +510,23 @@ export function applySketchAction(
     }
 
     case 'SET_SKETCH_MODE': {
-      return initSketchGameState(players, action.mode, state.roundNumber + 1, state.scores);
+      return initSketchGameState(
+        players,
+        action.mode,
+        state.roundNumber + 1,
+        state.scores,
+        state.allowedCategories as SketchPromptCategory[] | undefined
+      );
     }
 
     case 'RESET_SKETCH': {
-      return initSketchGameState(players, state.mode, state.roundNumber + 1, state.scores);
+      return initSketchGameState(
+        players,
+        state.mode,
+        state.roundNumber + 1,
+        state.scores,
+        state.allowedCategories as SketchPromptCategory[] | undefined
+      );
     }
 
     default:
