@@ -1,9 +1,19 @@
 import { defineConfig } from 'vite';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { cloudflare } from '@cloudflare/vite-plugin';
 
 const isVitest = !!process.env.VITEST;
+
+function getAppVersion(): string {
+  try {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf-8'));
+    return String(pkg.version || '0.9.0');
+  } catch {
+    return '0.9.0';
+  }
+}
 
 function getBuildCommit(): string {
   const envSha =
@@ -18,6 +28,22 @@ function getBuildCommit(): string {
   } catch {
     return 'dev';
   }
+}
+
+const APP_VERSION = getAppVersion();
+const APP_COMMIT = getBuildCommit();
+
+function emitVersionJson() {
+  return {
+    name: 'emit-version-json',
+    generateBundle(this: { emitFile: (file: { type: 'asset'; fileName: string; source: string }) => void }) {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: APP_VERSION, commit: APP_COMMIT })
+      });
+    }
+  };
 }
 
 /**
@@ -40,9 +66,9 @@ function stripOversizedOrtWasm() {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), stripOversizedOrtWasm(), ...(isVitest ? [] : [cloudflare()])],
+  plugins: [react(), stripOversizedOrtWasm(), emitVersionJson(), ...(isVitest ? [] : [cloudflare()])],
   define: {
-    __APP_COMMIT__: JSON.stringify(getBuildCommit())
+    __APP_COMMIT__: JSON.stringify(APP_COMMIT)
   },
   base: './', // Ensures relative assets work on GitHub Pages, Cloudflare Workers, etc.
   server: {
