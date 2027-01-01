@@ -1,5 +1,16 @@
-import { describe, it, expect } from 'vitest';
-import { getLaunchIssue, partitionPlayersForGame } from '../games';
+import { describe, it, expect, beforeEach } from 'vitest';
+import {
+  GAME_IDS,
+  GAME_THEMES,
+  STRATEGY_PERSONALITIES,
+  getLaunchIssue,
+  getStrategyPersonalityMeta,
+  loadSavedBotProfiles,
+  loadSavedStrategyBots,
+  partitionPlayersForGame,
+  saveBotProfileOverride,
+  saveStrategyBotsForGame
+} from '../games';
 import { Player } from '../../types/network';
 
 function makePlayer(id: string, opts: Partial<Player> = {}): Player {
@@ -50,5 +61,47 @@ describe('GAME_META & lobby seating rules', () => {
     const players = [makePlayer('h1')];
     expect(getLaunchIssue(players, 'poison_pill')?.blocking).toBe(true);
     expect(getLaunchIssue(players, 'bidding_war')?.blocking).toBe(true);
+  });
+
+  it('defines distinct themes and strategy personality metadata for all 6 games', () => {
+    expect(GAME_IDS).toHaveLength(6);
+    for (const id of GAME_IDS) {
+      expect(GAME_THEMES[id].headerBg).toBeTruthy();
+      expect(GAME_THEMES[id].rulesHint).toBeTruthy();
+    }
+    const icons = new Set(STRATEGY_PERSONALITIES.map((p) => p.icon));
+    expect(icons.size).toBe(STRATEGY_PERSONALITIES.length);
+    expect(getStrategyPersonalityMeta('conservative').defaultName).toBe('Conservative Bot');
+  });
+});
+
+describe('strategy bot localStorage persistence', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k)
+    };
+  });
+
+  it('saves and loads customized personality profiles and game rosters', () => {
+    saveBotProfileOverride('conservative', {
+      name: 'Bunker Bob',
+      avatar: '🐢',
+      color: '#2b5b6c'
+    });
+    expect(loadSavedBotProfiles().conservative).toEqual({
+      name: 'Bunker Bob',
+      avatar: '🐢',
+      color: '#2b5b6c'
+    });
+
+    saveStrategyBotsForGame('bidding_war', [
+      { name: 'Bunker Bob', avatar: '🐢', color: '#2b5b6c', personality: 'conservative' },
+      { name: 'Major Bluff', avatar: '⚔️', color: '#b45309', personality: 'aggressive' }
+    ]);
+    expect(loadSavedStrategyBots('bidding_war')).toHaveLength(2);
+    expect(loadSavedStrategyBots('poison_pill')).toHaveLength(0);
   });
 });

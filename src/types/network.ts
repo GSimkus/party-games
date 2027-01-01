@@ -9,7 +9,7 @@ export type PlayerRole = 'player' | 'spectator_tv';
 
 export type TeamId = 'white' | 'black';
 
-export type BotType = 'gemini' | 'chaos' | 'local';
+export type BotType = 'gemini' | 'chaos' | 'local' | 'strategy';
 
 export type StrategyBotPersonality = 'balanced' | 'aggressive' | 'conservative' | 'chaos';
 
@@ -45,6 +45,8 @@ export interface RoomSettings {
   pointsToWin: number;
   sketchMode?: SketchMode; // Sketch: pass_and_bluff | pass_the_picture | doodle_lie
   cipherConsensusMode?: CipherConsensusMode; // Cipher: rotating (default) | voting
+  cancelOutRounds?: number; // Cancel-Out: undefined = auto (max(4, players * 2))
+  biddingWarAnimateFlips?: boolean; // Bidding War: default true
 }
 
 export interface NetworkEnvelope<T = unknown> {

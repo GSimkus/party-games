@@ -1,6 +1,15 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { BotType, Player, PlayerProfile, RoomSettings, NetworkEnvelope, TeamId, StrategyBotPersonality } from '../types/network';
-import { partitionPlayersForGame } from '../config/games';
+import {
+  GAME_META,
+  SavedBotTemplate,
+  getStrategyPersonalityMeta,
+  loadSavedBotProfiles,
+  loadSavedStrategyBots,
+  partitionPlayersForGame,
+  saveBotProfileOverride,
+  saveStrategyBotsForGame
+} from '../config/games';
 import { SpectrumGameState, SpectrumAction } from '../types/spectrum';
 import { CipherGameState, CipherAction, CipherChatKind, CipherChatMessage, RoundTurn } from '../types/cipher';
 import {
@@ -90,6 +99,11 @@ interface NetworkContextValue {
     botPersonality?: StrategyBotPersonality
   ) => void;
   removeBot: (botId: string) => void;
+  updateBot: (
+    botId: string,
+    patch: Partial<Pick<Player, 'name' | 'avatar' | 'color' | 'botPersonality' | 'team'>>
+  ) => void;
+  restoreSavedStrategyBots: (gameId?: RoomSettings['gameId']) => void;
   setPlayerTeam: (playerId: string, team: TeamId) => void;
   setBotPersonality: (playerId: string, personality: StrategyBotPersonality) => void;
   passHostTo: (targetPlayerId: string) => void;
@@ -1166,6 +1180,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           p.id === playerId ? { ...p, botPersonality: personality } : p
         );
         setPlayers(updated);
+        persistStrategyRosterIfApplicable(updated, hostStateRef.current.settings.gameId);
         hostBroadcastRoomUpdate(
           updated,
           hostStateRef.current.settings,
@@ -1173,6 +1188,38 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           hostStateRef.current.cipher,
           hostStateRef.current.sketch
         );
+      } else if (type === 'UPDATE_BOT' && isAuthorizedController(envelope.senderId)) {
+        const { botId, patch } = payload as {
+          botId: string;
+          patch: Partial<Pick<Player, 'name' | 'avatar' | 'color' | 'botPersonality' | 'team'>>;
+        };
+        const updated = hostStateRef.current.players.map((p) =>
+          p.id === botId && p.isBot ? { ...p, ...patch } : p
+        );
+        setPlayers(updated);
+        persistStrategyRosterIfApplicable(updated, hostStateRef.current.settings.gameId);
+        hostBroadcastRoomUpdate(
+          updated,
+          hostStateRef.current.settings,
+          hostStateRef.current.spectrum,
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
+        );
+      } else if (type === 'RESTORE_STRATEGY_BOTS' && isAuthorizedController(envelope.senderId)) {
+        const { bots } = payload as { bots: Player[] };
+        if (Array.isArray(bots)) {
+          const nonBots = hostStateRef.current.players.filter((p) => !p.isBot);
+          const updated = [...nonBots, ...bots.filter((b) => b && b.isBot)];
+          setPlayers(updated);
+          persistStrategyRosterIfApplicable(updated, hostStateRef.current.settings.gameId);
+          hostBroadcastRoomUpdate(
+            updated,
+            hostStateRef.current.settings,
+            hostStateRef.current.spectrum,
+            hostStateRef.current.cipher,
+            hostStateRef.current.sketch
+          );
+        }
       } else if (type === 'UPDATE_SETTINGS') {
         if (isAuthorizedController(envelope.senderId)) {
           const updated = { ...hostStateRef.current.settings, ...(payload as Partial<RoomSettings>) };
@@ -1443,7 +1490,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setPoisonPillState(null);
       hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, null, initial, null, null);
     } else if (currentSettings.gameId === 'cancel_out') {
-      const initial = initCancelOutState(activeSeats, Math.max(4, activeSeats.length * 2));
+      const rounds = currentSettings.cancelOutRounds || Math.max(4, activeSeats.length * 2);
+      const initial = initCancelOutState(activeSeats, rounds);
       setCancelOutState(initial);
       setSpectrumState(null);
       setCipherState(null);
@@ -1814,6 +1862,22 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const canControlLobby = getCanControlLobby(players, localPlayer, isHost);
 
+  const persistStrategyRosterIfApplicable = (
+    updatedPlayers: Player[],
+    gameId: RoomSettings['gameId']
+  ) => {
+    if (GAME_META[gameId]?.botKind !== 'strategy') return;
+    const templates: SavedBotTemplate[] = updatedPlayers
+      .filter((p) => p.isBot)
+      .map((p) => ({
+        name: p.name,
+        avatar: p.avatar,
+        color: p.color,
+        personality: p.botPersonality || (p.botType === 'chaos' ? 'chaos' : 'balanced')
+      }));
+    saveStrategyBotsForGame(gameId, templates);
+  };
+
   const addBot = (
     type: BotType,
     team: TeamId = 'white',
@@ -1826,11 +1890,18 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   ) => {
     if (!canControlLobby) return;
     const ownerId = localPlayer?.id || peerService.getLocalPlayerId();
-    const botId = `bot-${type}-${Date.now()}`;
+    const resolvedPersonality: StrategyBotPersonality =
+      botPersonality || (type === 'chaos' ? 'chaos' : 'balanced');
+    const persMeta = getStrategyPersonalityMeta(resolvedPersonality);
+    const savedOverride =
+      type === 'strategy' ? loadSavedBotProfiles()[resolvedPersonality] : undefined;
+    const botId = `bot-${type}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const botModel = model || hostStateRef.current.model || DEFAULT_GEMINI_MODEL;
     const cleanModelName = botModel.replace(/^models\//, '').replace(/^gemini-/, '');
     const defaultName =
-      type === 'gemini'
+      type === 'strategy'
+        ? savedOverride?.name || persMeta.defaultName
+        : type === 'gemini'
         ? `Gemini (${cleanModelName})`
         : type === 'local'
         ? 'Local AI (bge-small)'
@@ -1839,8 +1910,22 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const newBot: Player = {
       id: botId,
       name: name?.trim() || defaultName,
-      avatar: type === 'gemini' ? '🤖' : type === 'local' ? '🧠' : '🎲',
-      color: type === 'gemini' ? '#2b5b6c' : type === 'local' ? '#3f7e7d' : '#c83e2b',
+      avatar:
+        type === 'strategy'
+          ? savedOverride?.avatar || persMeta.icon
+          : type === 'gemini'
+          ? '🤖'
+          : type === 'local'
+          ? '🧠'
+          : '🎲',
+      color:
+        type === 'strategy'
+          ? savedOverride?.color || persMeta.color
+          : type === 'gemini'
+          ? '#2b5b6c'
+          : type === 'local'
+          ? '#3f7e7d'
+          : '#c83e2b',
       role: 'player',
       team,
       isHost: false,
@@ -1848,7 +1933,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ready: true,
       isBot: true,
       botType: type,
-      botPersonality: botPersonality || (type === 'chaos' ? 'chaos' : 'balanced'),
+      botPersonality: resolvedPersonality,
       botModel: type === 'gemini' ? botModel : type === 'local' ? 'bge-small' : undefined,
       botCreativeModel: type === 'gemini' ? creativeModel || undefined : undefined,
       botThinkingLevel: type === 'gemini' ? thinkingLevel || undefined : undefined,
@@ -1863,7 +1948,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       const updated = [...hostStateRef.current.players, newBot];
       setPlayers(updated);
-      hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+      persistStrategyRosterIfApplicable(updated, hostStateRef.current.settings.gameId);
+      hostBroadcastRoomUpdate(updated, hostStateRef.current.settings, spectrumState, cipherState, sketchState);
     } else {
       peerService.sendToHost({
         type: 'ADD_BOT',
@@ -1874,12 +1960,83 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const restoreSavedStrategyBots = (targetGameId?: RoomSettings['gameId']) => {
+    if (!canControlLobby) return;
+    const gId = targetGameId || hostStateRef.current.settings.gameId;
+    if (GAME_META[gId]?.botKind !== 'strategy') return;
+    const saved = loadSavedStrategyBots(gId);
+    if (saved.length === 0) return;
+
+    const ownerId = localPlayer?.id || peerService.getLocalPlayerId();
+    const restored: Player[] = saved.map((tpl, idx) => ({
+      id: `bot-strategy-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+      name: tpl.name,
+      avatar: tpl.avatar,
+      color: tpl.color,
+      role: 'player',
+      team: 'white',
+      isHost: false,
+      connected: true,
+      ready: true,
+      isBot: true,
+      botType: 'strategy',
+      botPersonality: tpl.personality,
+      ownerId
+    }));
+
+    if (isHost) {
+      const nonBots = hostStateRef.current.players.filter((p) => !p.isBot);
+      const updated = [...nonBots, ...restored];
+      setPlayers(updated);
+      hostBroadcastRoomUpdate(updated, hostStateRef.current.settings, spectrumState, cipherState, sketchState);
+    } else {
+      peerService.sendToHost({
+        type: 'RESTORE_STRATEGY_BOTS',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: { bots: restored }
+      });
+    }
+  };
+
+  const updateBot = (
+    botId: string,
+    patch: Partial<Pick<Player, 'name' | 'avatar' | 'color' | 'botPersonality' | 'team'>>
+  ) => {
+    if (!canControlLobby) return;
+    const target = (isHost ? hostStateRef.current.players : players).find((p) => p.id === botId);
+    if (target && (target.botType === 'strategy' || GAME_META[roomSettings.gameId]?.botKind === 'strategy')) {
+      const nextPersonality = patch.botPersonality || target.botPersonality || 'balanced';
+      saveBotProfileOverride(nextPersonality, {
+        name: patch.name ?? target.name,
+        avatar: patch.avatar ?? target.avatar,
+        color: patch.color ?? target.color
+      });
+    }
+    if (isHost) {
+      const updated = hostStateRef.current.players.map((p) =>
+        p.id === botId && p.isBot ? { ...p, ...patch } : p
+      );
+      setPlayers(updated);
+      persistStrategyRosterIfApplicable(updated, hostStateRef.current.settings.gameId);
+      hostBroadcastRoomUpdate(updated, hostStateRef.current.settings, spectrumState, cipherState, sketchState);
+    } else {
+      peerService.sendToHost({
+        type: 'UPDATE_BOT',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: { botId, patch }
+      });
+    }
+  };
+
   const removeBot = (botId: string) => {
     if (!canControlLobby) return;
     if (isHost) {
       const updated = hostStateRef.current.players.filter(p => p.id !== botId);
       setPlayers(updated);
-      hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+      persistStrategyRosterIfApplicable(updated, hostStateRef.current.settings.gameId);
+      hostBroadcastRoomUpdate(updated, hostStateRef.current.settings, spectrumState, cipherState, sketchState);
     } else {
       peerService.sendToHost({
         type: 'REMOVE_BOT',
@@ -1913,7 +2070,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         p.id === playerId ? { ...p, botPersonality: personality } : p
       );
       setPlayers(updated);
-      hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+      persistStrategyRosterIfApplicable(updated, hostStateRef.current.settings.gameId);
+      hostBroadcastRoomUpdate(updated, hostStateRef.current.settings, spectrumState, cipherState, sketchState);
     } else {
       peerService.sendToHost({
         type: 'SET_BOT_PERSONALITY',
@@ -2296,6 +2454,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setGeminiThinkingLevel,
         addBot,
         removeBot,
+        updateBot,
+        restoreSavedStrategyBots,
         setPlayerTeam,
         setBotPersonality,
         passHostTo,

@@ -26,6 +26,8 @@ export const APP_PROTOCOL = {
     playerName: 'bw_name',
     playerAvatar: 'bw_avatar',
     playerColor: 'bw_color',
-    cipherTheme: 'bw_cipher_theme'
+    cipherTheme: 'bw_cipher_theme',
+    savedStrategyBots: 'bw_saved_strategy_bots',
+    savedBotProfiles: 'bw_saved_bot_profiles'
   }
 } as const;

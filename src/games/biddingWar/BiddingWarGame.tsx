@@ -91,14 +91,21 @@ export const BiddingWarGame: React.FC = () => {
     biddingWarState,
     localPlayer,
     players,
+    roomSettings,
     canControlLobby,
     dispatchBiddingWarAction
   } = useNetwork();
 
   const [bidValue, setBidValue] = useState<number>(12);
   const [warBidValue, setWarBidValue] = useState<number>(20);
-  const [animateReveal, setAnimateReveal] = useState<boolean>(true);
+  const [animateReveal, setAnimateReveal] = useState<boolean>(
+    () => roomSettings.biddingWarAnimateFlips !== false
+  );
   const [warRevealed, setWarRevealed] = useState<number>(4);
+
+  useEffect(() => {
+    setAnimateReveal(roomSettings.biddingWarAnimateFlips !== false);
+  }, [roomSettings.biddingWarAnimateFlips]);
 
   useEffect(() => {
     if (biddingWarState?.phase === 'WAR_REVEAL') {

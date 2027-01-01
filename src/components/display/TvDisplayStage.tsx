@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Bot, Check, Cpu, Dices, Gamepad2, Gauge, LogOut, MessageSquareQuote, Music, Pencil, Play, Plus, Radio, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Check, Gamepad2, Gauge, LogOut, MessageSquareQuote, Music, Pencil, QrCode, Radio, Volume2, VolumeX } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
@@ -10,10 +10,12 @@ import { CancelOutGame } from '../../games/cancelOut/CancelOutGame';
 import { PoisonPillGame } from '../../games/poisonPill/PoisonPillGame';
 import { getCurrentStepKind, getLastDrawingEntry } from '../../games/sketch/sketchLogic';
 import { BRAND } from '../../config/brand';
-import { GAME_META, STRATEGY_PERSONALITIES, getLaunchIssue, partitionPlayersForGame } from '../../config/games';
 import { audio, MusicScene } from '../../utils/audioService';
 import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
+import { GameBoxGrid } from '../lobby/GameBoxGrid';
+import { GameSetupPanel } from '../lobby/GameSetupPanel';
+import { localBotService, LocalBotState } from '../../services/localBotService';
 import type { GameId } from '../../types/network';
 import type { CipherTheme } from '../../App';
 
@@ -43,20 +45,35 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     setGeminiThinkingLevel,
     addBot,
     removeBot,
+    updateBot,
+    restoreSavedStrategyBots,
+    setPlayerTeam,
+    setBotPersonality,
+    passHostTo,
+    updateLocalPlayer,
     updateSettings,
     startActiveGame,
     dispatchSpectrumAction,
     dispatchCipherAction,
     dispatchSketchAction,
-    disconnect
+    disconnect,
+    localPlayer,
+    canControlLobby
   } = useNetwork();
 
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showBotModal, setShowBotModal] = useState<boolean>(false);
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
+  const [showQrExpanded, setShowQrExpanded] = useState<boolean>(false);
+  const [lobbyStage, setLobbyStage] = useState<'pick' | 'setup'>('pick');
+  const [localBotState, setLocalBotState] = useState<LocalBotState>(() => localBotService.getState());
   const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
   // In display mode, the TV owns background music (starts on first user gesture if autoplay is blocked)
   const [musicOn, setMusicOn] = useState<boolean>(true);
+
+  useEffect(() => {
+    return localBotService.subscribe(setLocalBotState);
+  }, []);
 
   const musicScene: MusicScene = spectrumState
     ? 'spectrum'
@@ -133,38 +150,39 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
 
   const railBg = isCipher ? 'c-card' : 'card-rail';
 
-  // ==================== TV LOBBY STAGE (Huge QR + Honest Waiting Status) ====================
+  // ==================== TV LOBBY STAGE (Unified 2-Stage Flow + Prominent QR) ====================
   if (!hasActiveGame) {
-    const { activeSeats, overflowSpectators } = partitionPlayersForGame(activePlayers, roomSettings.gameId);
-    const leadControllerId =
-      activePlayers.find((p) => p.isHost && !p.isBot)?.id ||
-      activePlayers.find((p) => !p.isBot)?.id ||
-      null;
-    const isPlayerReadyForStart = (p: typeof activePlayers[number]) =>
-      p.isBot || !!p.ready || p.id === leadControllerId;
-    const readyCount = activeSeats.filter(isPlayerReadyForStart).length;
-    const launchIssue = getLaunchIssue(players, roomSettings.gameId);
-    const botKind = GAME_META[roomSettings.gameId].botKind;
-    const statusLine =
-      activePlayers.length === 0
-        ? 'Scan the QR code with your phone to join the table'
-        : readyCount < activeSeats.length
-        ? `${readyCount} / ${activeSeats.length} seated players ready — tap Ready Up on your phone`
-        : launchIssue?.blocking
-        ? launchIssue.message
-        : `Ready to launch ${GAME_META[roomSettings.gameId].name}`;
+    const handleSelectGame = (gameId: GameId) => {
+      updateSettings({ gameId });
+      setLobbyStage('setup');
+    };
 
     return (
-      <div className="min-h-screen tex-hub text-[#faf6ec] flex flex-col justify-between p-6 md:p-10 select-none">
-        <header className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="card-print bg-[#faf6ec] px-5 py-2.5 flex items-center gap-3">
-            <h1 className="font-display text-3xl md:text-4xl font-extrabold leading-none tracking-wider text-[#1f2022]">
-              {BRAND.wordmark}
-            </h1>
-            <span className="stamp-badge text-[10px] bg-[#2d1f3c] text-[#faf6ec] px-2 py-0.5">
-              TV LOBBY
-            </span>
+      <div className="min-h-screen tex-hub text-[#faf6ec] flex flex-col justify-between p-5 md:p-8 select-none">
+        <header className="flex items-center justify-between gap-4 flex-wrap max-w-6xl w-full mx-auto">
+          <div className="flex items-stretch gap-2.5 flex-wrap">
+            <div className="card-print bg-[#faf6ec] px-5 py-2 flex items-center gap-3">
+              <h1 className="font-display text-3xl md:text-4xl font-extrabold leading-none tracking-wider text-[#1f2022]">
+                {BRAND.wordmark}
+              </h1>
+              <span className="stamp-badge text-[10px] bg-[#2d1f3c] text-[#faf6ec] px-2 py-0.5">
+                DISPLAY LOBBY
+              </span>
+            </div>
+
+            {lobbyStage === 'setup' && (
+              <button
+                type="button"
+                onClick={() => setShowQrExpanded(true)}
+                className="btn-stamp bg-[#faf6ec] text-[#1f2022] px-3.5 py-2 text-xs font-mono inline-flex items-center gap-2"
+                title="Expand join QR code"
+              >
+                <QrCode className="w-4 h-4" />
+                <span className="tracking-widest font-extrabold">{roomCode}</span>
+              </button>
+            )}
           </div>
+
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -196,194 +214,126 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
           </div>
         </header>
 
-        <main className="flex-1 flex flex-col items-center justify-center my-6 gap-7">
-          <div className="card-print-lg bg-[#faf6ec] p-6 md:p-8 flex flex-col md:flex-row items-center gap-7 md:gap-10 max-w-4xl w-full justify-center">
-            {qrDataUrl && (
-              <img
-                src={qrDataUrl}
-                alt="Scan to join room"
-                className="w-60 h-60 md:w-72 md:h-72 rounded-lg bg-white p-2.5 border-[3px] border-[#1f2022] shadow-[5px_5px_0_#2d1f3c] shrink-0"
-              />
-            )}
+        <main className="flex-1 flex flex-col gap-6 max-w-6xl w-full mx-auto my-6">
+          {lobbyStage === 'pick' ? (
+            <>
+              {/* Prominent QR Join Banner on Stage 1 */}
+              <div className="card-print-lg bg-[#faf6ec] p-5 md:p-6 flex flex-col md:flex-row items-center gap-6 md:gap-8 justify-between">
+                <div className="flex flex-col sm:flex-row items-center gap-5 md:gap-7">
+                  {qrDataUrl && (
+                    <img
+                      src={qrDataUrl}
+                      alt="Scan to join room"
+                      className="w-40 h-40 md:w-48 md:h-48 rounded-lg bg-white p-2 border-[3px] border-[#1f2022] shadow-[4px_4px_0_#2d1f3c] shrink-0"
+                    />
+                  )}
+                  <div className="text-center sm:text-left flex flex-col items-center sm:items-start gap-1.5">
+                    <span className="font-mono text-xs uppercase font-bold tracking-widest text-[#6c4d82]">
+                      Join at {window.location.host}
+                    </span>
+                    <span className="font-mono text-4xl md:text-5xl font-extrabold tracking-widest leading-none text-[#1f2022]">
+                      {roomCode}
+                    </span>
+                    <p className="font-mono text-xs md:text-sm text-[#4e4a41] max-w-sm mt-1">
+                      Scan the QR code to join on your phone — or click any game box below to set up bots &amp; start!
+                    </p>
+                  </div>
+                </div>
 
-            <div className="text-center md:text-left flex flex-col items-center md:items-start gap-2.5">
-              <span className="font-mono text-xs uppercase font-bold tracking-widest text-[#6c4d82]">
-                Join at {window.location.host}
-              </span>
-              <span className="font-mono text-5xl md:text-6xl font-extrabold tracking-widest leading-none text-[#1f2022]">
-                {roomCode}
-              </span>
-              <p className="font-mono text-sm text-[#4e4a41] max-w-sm mt-1">
-                {statusLine}
-              </p>
-              {activeSeats.length > 0 && (
-                <span className="stamp-badge text-xs bg-[#ede5d4] border-2 border-[#1f2022] text-[#1f2022] px-3 py-1 mt-1">
-                  {readyCount}/{activeSeats.length} Ready
-                  {overflowSpectators.length > 0 ? ` • ${overflowSpectators.length} Spectating` : ''}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Live Player Roster */}
-          <div className="flex flex-wrap justify-center gap-3 max-w-4xl">
-            {activePlayers.map((p) => {
-              const ready = isPlayerReadyForStart(p);
-              return (
-                <div
-                  key={p.id}
-                  className={`flex items-center gap-2.5 px-4 py-2 rounded-full border-2 border-[#1f2022] shadow-[3px_3px_0_#140d1b] font-mono text-sm font-bold ${
-                    ready ? 'bg-[#e8f2ee] text-[#1f4d43]' : 'bg-[#faf6ec] text-[#1f2022]'
-                  }`}
-                >
-                  <span
-                    className="w-8 h-8 rounded-full border-[1.5px] border-[#1f2022] flex items-center justify-center text-lg"
-                    style={{ backgroundColor: `${p.color}55` }}
-                  >
-                    {p.avatar}
-                  </span>
-                  <span>{p.name}</span>
-                  {ready && <Check className="w-4 h-4 text-[#2e6f56]" strokeWidth={3} />}
-                  {isHost && p.isBot && (
-                    <button
-                      type="button"
-                      onClick={() => removeBot(p.id)}
-                      className="ml-0.5 p-0.5 rounded-full hover:bg-[#fceae7] text-[#c83e2b] transition"
-                      title="Remove bot"
+                {/* Live Joined Roster Strip */}
+                <div className="flex flex-wrap justify-center md:justify-end gap-2 max-w-sm">
+                  {activePlayers.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 border-[#1f2022] bg-[#ede5d4] text-[#1f2022] font-mono text-xs font-bold"
                     >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                      <span>{p.avatar}</span>
+                      <span className="truncate max-w-[120px]">{p.name}</span>
+                      {(p.isBot || p.ready) && <Check className="w-3.5 h-3.5 text-[#2e6f56]" strokeWidth={3} />}
+                    </div>
+                  ))}
+                  {activePlayers.length === 0 && (
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#6c4d82] border border-dashed border-[#6c4d82]/50 px-3 py-1.5 rounded-full">
+                      No players yet
+                    </span>
                   )}
                 </div>
-              );
-            })}
-            {activePlayers.length === 0 && (
-              <div className="font-mono text-xs uppercase tracking-widest text-[#e6dcf0]/75 border border-dashed border-[#e6dcf0]/40 px-4 py-2 rounded-full">
-                Waiting for players to join...
               </div>
-            )}
-          </div>
 
-          {/* TV / PC Host Bot & Launch Controls (enables all-bot games & PC-hosted local bots) */}
-          {isHost && (
-            <div className="flex flex-col items-center gap-2 max-w-4xl">
-              <div className="card-print bg-[#faf6ec] px-4 py-3 flex flex-wrap items-center justify-center gap-2.5">
-                {botKind === 'strategy' ? (
-                  STRATEGY_PERSONALITIES.map((sp) => (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() =>
-                        addBot(
-                          sp.id === 'chaos' ? 'chaos' : 'local',
-                          undefined,
-                          undefined,
-                          undefined,
-                          undefined,
-                          undefined,
-                          undefined,
-                          sp.id
-                        )
-                      }
-                      className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
-                      title={sp.blurb}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{sp.label}</span>
-                    </button>
-                  ))
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => addBot('chaos')}
-                      className="btn-stamp bg-[#fceae7] text-[#8d2416] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
-                      title="Add Chaos Bot (Guess Goblin)"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <Dices className="w-3.5 h-3.5" />
-                      <span>Chaos</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => addBot('local')}
-                      className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
-                      title="Add Free On-Device Local AI Bot (bge-small)"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <Cpu className="w-3.5 h-3.5" />
-                      <span>Local AI</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => (geminiApiKey ? setShowAddBotModal(true) : setShowBotModal(true))}
-                      className="btn-stamp bg-[#e5f0f2] text-[#1f3b45] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
-                      title="Add Gemini Bot"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <Bot className="w-3.5 h-3.5" />
-                      <span>AI Bot</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowBotModal(true)}
-                      className="btn-stamp bg-[#ede5d4] text-[#1f2022] p-1.5"
-                      title="AI & Bot Settings"
-                      aria-label="AI and Bot Settings"
-                    >
-                      <Settings className="w-4 h-4" />
-                    </button>
-                  </>
-                )}
-
-                <span className="h-5 border-l border-dashed border-[#b8ae99] mx-0.5 hidden sm:inline" />
-
-                <select
-                  value={roomSettings.gameId}
-                  onChange={(e) => updateSettings({ gameId: e.target.value as GameId })}
-                  className="input-print px-2.5 py-1.5 font-mono text-xs font-bold"
-                  aria-label="Select game"
-                >
-                  <option value="spectrum">Spectrum</option>
-                  <option value="cipher">Cipher</option>
-                  <option value="sketch">Pass the Picture</option>
-                  <option value="bidding_war">Bidding War</option>
-                  <option value="cancel_out">Cancel-Out</option>
-                  <option value="poison_pill">Poison Pill</option>
-                </select>
-
-                <button
-                  type="button"
-                  onClick={startActiveGame}
-                  disabled={
-                    activeSeats.length === 0 ||
-                    readyCount < activeSeats.length ||
-                    !!launchIssue?.blocking
-                  }
-                  className="btn-stamp bg-[#d9a441] text-[#1f2022] px-4 py-1.5 text-sm inline-flex items-center gap-1.5"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Start {GAME_META[roomSettings.gameId].name}</span>
-                </button>
-              </div>
-              {launchIssue && (
-                <p
-                  className={`font-mono text-xs font-bold px-3 py-1 rounded border-2 ${
-                    launchIssue.blocking
-                      ? 'bg-[#fceae7] border-[#8d2416] text-[#8d2416]'
-                      : 'bg-[#fef3c7] border-[#92400e] text-[#78350f]'
-                  }`}
-                >
-                  {launchIssue.message}
-                </p>
-              )}
-            </div>
+              {/* Stage 1: Same 6 Tactile Game Boxes as Player Lobby */}
+              <GameBoxGrid
+                selectedGameId={roomSettings.gameId}
+                canControlLobby={isHost || canControlLobby}
+                onSelectGame={handleSelectGame}
+              />
+            </>
+          ) : (
+            <GameSetupPanel
+              gameId={roomSettings.gameId}
+              players={players}
+              localPlayer={localPlayer}
+              roomSettings={roomSettings}
+              isHost={isHost}
+              canControlLobby={isHost || canControlLobby}
+              geminiApiKey={geminiApiKey}
+              localBotState={localBotState}
+              onChangeGame={() => setLobbyStage('pick')}
+              onUpdateSettings={updateSettings}
+              onAddBot={addBot}
+              onRestoreSavedBots={restoreSavedStrategyBots}
+              onRemoveBot={removeBot}
+              onUpdateBot={updateBot}
+              onSetBotPersonality={setBotPersonality}
+              onSetPlayerTeam={setPlayerTeam}
+              onUpdateLocalPlayer={updateLocalPlayer}
+              onPassHostTo={passHostTo}
+              onOpenBotSettings={() => setShowBotModal(true)}
+              onOpenAddGeminiBot={() => setShowAddBotModal(true)}
+              onStartGame={() => {
+                audio.playGameStart();
+                startActiveGame();
+              }}
+            />
           )}
         </main>
 
         <footer className="text-center font-mono text-[11px] uppercase tracking-widest text-[#e6dcf0]/70">
           {BRAND.tagline}
         </footer>
+
+        {/* Expandable QR Overlay for Stage 2 late joiners */}
+        {showQrExpanded && (
+          <div
+            className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50 animate-fade-in"
+            onClick={() => setShowQrExpanded(false)}
+          >
+            <div
+              className="card-print-lg bg-[#faf6ec] text-[#1f2022] p-6 flex flex-col items-center max-w-sm w-full text-center gap-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="font-display text-3xl font-extrabold uppercase tracking-wider">
+                Scan to Join
+              </h3>
+              <span className="font-mono text-3xl font-extrabold tracking-widest">
+                {roomCode}
+              </span>
+              {qrDataUrl && (
+                <img
+                  src={qrDataUrl}
+                  alt="Scan to join room"
+                  className="w-60 h-60 rounded-lg bg-white p-2 border-[3px] border-[#1f2022]"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => setShowQrExpanded(false)}
+                className="btn-stamp w-full py-2.5 bg-[#1f2022] text-[#faf6ec] text-sm font-mono"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
 
         <BotSettingsModal
           isOpen={showBotModal}
