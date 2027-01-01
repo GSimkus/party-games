@@ -488,8 +488,10 @@ export function buildProceduralDoodle(promptText: string): SketchStroke[] {
   const relation = detectSpatialRelation(promptText);
   const first = DOODLES[pickedKeys[0]];
   const second = DOODLES[pickedKeys[1]];
+  const thirdKey = pickedKeys[2];
+  const third = thirdKey ? DOODLES[thirdKey] : undefined;
 
-  if (pickedKeys.length === 2) {
+  const composePair = (): SketchStroke[] => {
     if (relation === 'wearing') {
       // Base subject centered lower; worn item placed on the context-appropriate wear slot
       const baseBox = { x: 0.16, y: 0.26, sx: 0.68, sy: 0.66 };
@@ -543,13 +545,20 @@ export function buildProceduralDoodle(promptText: string): SketchStroke[] {
     const left = placeDoodle(first, 0.03, 0.18, 0.46, 0.62, 0.007);
     const right = placeDoodle(second, 0.51, 0.2, 0.46, 0.6, 0.007);
     return [...left, ...right];
+  };
+
+  const pairStrokes = composePair();
+  if (!third) {
+    return pairStrokes;
   }
 
-  // Three-object scene composition (two foreground, one top-center accent)
-  const left = placeDoodle(first, 0.03, 0.34, 0.42, 0.56, 0.006);
-  const right = placeDoodle(second, 0.55, 0.34, 0.42, 0.56, 0.006);
-  const top = placeDoodle(DOODLES[pickedKeys[2]], 0.32, 0.03, 0.36, 0.4, 0.006);
-  return [...top, ...left, ...right];
+  // Always preserve spatial anchoring for the primary pair when a 3rd object matches;
+  // place the 3rd item as a compact scene accent (sky corner or top-right margin).
+  const isSkyAccent = /^(sun|moon|star|cloud|rain|lightning|rainbow)$/.test(thirdKey!);
+  const accent = isSkyAccent
+    ? placeDoodle(third, 0.68, 0.03, 0.28, 0.28, 0.005)
+    : placeDoodle(third, 0.66, 0.04, 0.3, 0.32, 0.005);
+  return [...accent, ...pairStrokes];
 }
 
 /**

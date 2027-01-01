@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } from 'react';
-import { Eraser, PaintBucket, Pen, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+import { Eraser, PaintBucket, Pen, Trash2, Undo2 } from 'lucide-react';
 import { SketchStroke } from '../../types/sketch';
 import { floodFillCanvas } from './floodFill';
 import { audio } from '../../utils/audioService';
@@ -10,11 +10,15 @@ export const SKETCH_INK_COLORS = [
   { hex: '#1f2022', label: 'Ink Black' },
   { hex: '#ffffff', label: 'White' },
   { hex: '#7d7564', label: 'Warm Gray' },
+  { hex: '#6b4423', label: 'Brown' },
+  { hex: '#e8be9e', label: 'Peach' },
   { hex: '#c83e2b', label: 'Vermilion' },
   { hex: '#e07a9a', label: 'Pink' },
+  { hex: '#e87d2d', label: 'Orange' },
   { hex: '#c96a42', label: 'Terracotta' },
   { hex: '#d9a441', label: 'Mustard' },
   { hex: '#f2d64b', label: 'Yellow' },
+  { hex: '#5ca94f', label: 'Grass Green' },
   { hex: '#2e6f56', label: 'Forest' },
   { hex: '#5aa6c8', label: 'Sky Blue' },
   { hex: '#2b5b6c', label: 'Deep Teal' },
@@ -90,7 +94,16 @@ function renderStrokes(
     }
 
     if (kind === 'fill' && item.fillPt) {
-      floodFillCanvas(ctx, bufferW, bufferH, item.fillPt[0], item.fillPt[1], item.color, 36);
+      floodFillCanvas(
+        ctx,
+        bufferW,
+        bufferH,
+        item.fillPt[0],
+        item.fillPt[1],
+        item.color,
+        36,
+        [SKETCH_PAPER_BG, ...SKETCH_INK_COLORS.map((c) => c.hex)]
+      );
       drawn += weight;
       continue;
     }
@@ -166,9 +179,16 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const [color, setColor] = useState<string>(SKETCH_INK_COLORS[0].hex);
     const [brushWidth, setBrushWidth] = useState<number>(SKETCH_BRUSH_SIZES[1].width);
     const [tool, setTool] = useState<SketchTool>('pen');
-    const [replayTick, setReplayTick] = useState<number>(0);
 
     const activeBg = getActiveBgColor(strokes);
+    // Stable fingerprint so P2P ROOM_UPDATE cloning identical strokes doesn't restart replay
+    const firstItem = strokes[0];
+    const lastItem = strokes[strokes.length - 1];
+    const strokesKey = `${strokes.length}:${firstItem?.kind || ''}:${firstItem?.color || ''}:${
+      firstItem?.pts?.[0]?.[0] ?? firstItem?.fillPt?.[0] ?? ''
+    }:${lastItem?.kind || ''}:${lastItem?.color || ''}:${
+      lastItem?.pts?.[lastItem.pts.length - 1]?.[0] ?? lastItem?.fillPt?.[0] ?? ''
+    }`;
 
     useImperativeHandle(ref, () => ({
       exportWebP: (maxDim = 512, quality = 0.72) => {
@@ -206,9 +226,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       const handleResize = () => redraw();
       window.addEventListener('resize', handleResize);
       return () => window.removeEventListener('resize', handleResize);
-    }, [strokes, replay]);
+    }, [strokesKey, replay]);
 
-    // Animated stroke-by-stroke replay
+    // Animated stroke-by-stroke replay (only restarts when the actual drawing changes)
     useEffect(() => {
       if (!replay) return;
       const totalSteps = strokes.reduce((sum, s) => sum + getEffectiveItemWeight(s), 0);
@@ -230,7 +250,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       };
       rafId = requestAnimationFrame(step);
       return () => cancelAnimationFrame(rafId);
-    }, [strokes, replay, replayDurationMs, replayTick]);
+    }, [strokesKey, replay, replayDurationMs]);
 
     const getNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] | null => {
       const canvas = canvasRef.current;
@@ -333,17 +353,6 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
             }`}
             style={{ touchAction: 'none' }}
           />
-          {readOnly && replay && strokes.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setReplayTick((t) => t + 1)}
-              className="absolute bottom-2 right-2 btn-stamp bg-[#faf6ec] text-[#1f2022] px-2.5 py-1 text-[11px] flex items-center gap-1"
-              title="Replay drawing animation"
-            >
-              <RotateCcw className="w-3 h-3" strokeWidth={2.5} />
-              <span>Replay</span>
-            </button>
-          )}
         </div>
 
         {/* Drawing Toolbar */}

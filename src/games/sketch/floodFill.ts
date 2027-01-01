@@ -23,7 +23,8 @@ export function floodFillCanvas(
   normX: number,
   normY: number,
   fillHex: string,
-  tolerance = 32
+  tolerance = 32,
+  paletteHexes?: string[]
 ): void {
   const w = Math.max(1, Math.floor(canvasWidth));
   const h = Math.max(1, Math.floor(canvasHeight));
@@ -119,6 +120,72 @@ export function floodFillCanvas(
 
       x++;
     }
+  }
+
+  // 1px anti-aliasing halo pass using our finite palette:
+  // A fringe pixel between `target` and a contrasting ink color is blended
+  // toward `fill` proportionally to how close it still is to `target`,
+  // while pixels belonging to any neighboring solid ink color stay untouched.
+  const otherPalette = (paletteHexes || [])
+    .map(hexToRgba)
+    .filter(([pr, pg, pb]) => {
+      const dr = pr - targetR;
+      const dg = pg - targetG;
+      const db = pb - targetB;
+      return dr * dr + dg * dg + db * db > tolerance * tolerance;
+    });
+
+  const distSq = (r1: number, g1: number, b1: number, r2: number, g2: number, b2: number) => {
+    const dr = r1 - r2;
+    const dg = g1 - g2;
+    const db = b1 - b2;
+    return dr * dr + dg * dg + db * db;
+  };
+
+  const borderToBlend: Array<{ idx: number; weight: number }> = [];
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const flat = row + x;
+      if (visited[flat]) continue;
+      const touchesFill =
+        (x > 0 && visited[flat - 1]) ||
+        (x < w - 1 && visited[flat + 1]) ||
+        (y > 0 && visited[flat - w]) ||
+        (y < h - 1 && visited[flat + w]);
+      if (!touchesFill) continue;
+
+      const idx = flat * 4;
+      const pr = data[idx];
+      const pg = data[idx + 1];
+      const pb = data[idx + 2];
+      const dTarget = Math.sqrt(distSq(pr, pg, pb, targetR, targetG, targetB));
+
+      if (otherPalette.length > 0) {
+        let dNearestInk = Infinity;
+        for (let k = 0; k < otherPalette.length; k++) {
+          const [ir, ig, ib] = otherPalette[k];
+          const d = Math.sqrt(distSq(pr, pg, pb, ir, ig, ib));
+          if (d < dNearestInk) dNearestInk = d;
+        }
+        // Only blend if this pixel is closer to the filled target than to any other palette ink
+        if (dTarget < dNearestInk) {
+          const weight = dNearestInk / (dTarget + dNearestInk);
+          borderToBlend.push({ idx, weight: Math.min(1, Math.max(0.35, weight)) });
+        }
+      } else if (dTarget <= tolerance * 3) {
+        borderToBlend.push({ idx, weight: 0.75 });
+      }
+    }
+  }
+
+  for (let i = 0; i < borderToBlend.length; i++) {
+    const { idx, weight } = borderToBlend[i];
+    const inv = 1 - weight;
+    data[idx] = Math.round(data[idx] * inv + fillR * weight);
+    data[idx + 1] = Math.round(data[idx + 1] * inv + fillG * weight);
+    data[idx + 2] = Math.round(data[idx + 2] * inv + fillB * weight);
+    data[idx + 3] = Math.max(data[idx + 3], fillA);
   }
 
   ctx.putImageData(imgData, 0, 0);
