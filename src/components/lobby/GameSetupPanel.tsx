@@ -573,7 +573,7 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
           <div className="flex items-center justify-between gap-4 pt-3 border-t border-dashed border-current/30 flex-wrap">
             <div className="font-mono text-[11px] flex items-center gap-2 flex-wrap">
               <span className="stamp-badge text-[10px] bg-[#ede5d4] border border-[#1f2022] px-2 py-0.5 text-[#1f2022]">
-                {readyCount}/{playablePlayers.length} Ready
+                {readyCount}/{Math.max(playablePlayers.length, meta.minPlayers)} Ready
               </span>
               {overflowSpectators.length > 0 && (
                 <span className="stamp-badge text-[10px] bg-[#d9a441]/30 border border-current px-2 py-0.5">

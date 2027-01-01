@@ -68,8 +68,8 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   const [localBotState, setLocalBotState] = useState<LocalBotState>(() => localBotService.getState());
   const lobbyStage: 'pick' | 'setup' = roomSettings.lobbyStage || 'pick';
   const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
-  // In display mode, the TV owns background music (starts on first user gesture if autoplay is blocked)
-  const [musicOn, setMusicOn] = useState<boolean>(true);
+  // In display mode, the TV owns background music and honors remote mute from the lobby controller
+  const musicOn = !roomSettings.displayMusicMuted;
 
   useEffect(() => {
     return localBotService.subscribe(setLocalBotState);
@@ -102,9 +102,9 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   }, [musicOn, musicScene]);
 
   const toggleMusic = () => {
-    const next = !musicOn;
-    setMusicOn(next);
-    audio.setMusicEnabled(next);
+    const nextMuted = !roomSettings.displayMusicMuted;
+    audio.setMusicEnabled(!nextMuted);
+    updateSettings({ displayMusicMuted: nextMuted });
   };
 
   const toggleSfx = () => {

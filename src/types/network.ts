@@ -48,6 +48,7 @@ export interface RoomSettings {
   cancelOutRounds?: number; // Cancel-Out: undefined = auto (max(4, players * 2))
   biddingWarAnimateFlips?: boolean; // Bidding War: default true
   lobbyStage?: 'pick' | 'setup'; // Syncs Display & Player Lobby between Stage 1 (game picker) and Stage 2 (setup)
+  displayMusicMuted?: boolean; // Allows Lobby Controller / Host to mute Spectator Display music remotely
 }
 
 export interface NetworkEnvelope<T = unknown> {

@@ -6,6 +6,7 @@ import {
   Gauge,
   Loader2,
   LogOut,
+  Music,
   QrCode,
   Radio,
   Smartphone,
@@ -317,14 +318,33 @@ export const LobbyView: React.FC = () => {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={disconnect}
-            className="btn-stamp bg-[#c83e2b] text-[#faf6ec] px-3.5 py-2 text-sm flex items-center gap-1.5"
-          >
-            <LogOut className="w-4 h-4" strokeWidth={2.4} />
-            <span>Leave</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {canControlLobby && players.some((p) => p.role === 'spectator_tv' && p.connected) && (
+              <button
+                type="button"
+                onClick={() => updateSettings({ displayMusicMuted: !roomSettings.displayMusicMuted })}
+                className={`btn-stamp px-3 py-2 text-xs font-mono flex items-center gap-1.5 ${
+                  !roomSettings.displayMusicMuted
+                    ? 'bg-[#d9a441] text-[#1f2022]'
+                    : 'bg-[#ede5d4] text-[#5b564b]'
+                }`}
+                title={!roomSettings.displayMusicMuted ? 'Mute Display music' : 'Unmute Display music'}
+              >
+                <Music className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {!roomSettings.displayMusicMuted ? 'TV On' : 'TV Muted'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={disconnect}
+              className="btn-stamp bg-[#c83e2b] text-[#faf6ec] px-3.5 py-2 text-sm flex items-center gap-1.5"
+            >
+              <LogOut className="w-4 h-4" strokeWidth={2.4} />
+              <span>Leave</span>
+            </button>
+          </div>
         </header>
 
         {/* In-Lobby Player Customization & Ready Up Bar */}

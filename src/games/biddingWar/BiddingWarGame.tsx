@@ -68,19 +68,23 @@ const WeatheredCard: React.FC<{ card?: PlayingCard; hidden?: boolean; label?: st
           </>
         ) : null}
       </div>
-      {label && (
-        <span className="block text-center font-mono text-[10px] font-bold uppercase opacity-80 mt-1.5">
-          {label}
-        </span>
-      )}
-      {stamp && (
-        <span
-          className={`stamp-badge absolute -bottom-2.5 left-1/2 -translate-x-1/2 text-[10px] px-2 py-0.5 whitespace-nowrap border border-[#1a1f14] ${
-            stampDark ? 'bg-[#1f2418] text-[#e7dec5]' : 'bg-[#8f2d1e] text-[#f6eedc]'
-          }`}
-        >
-          {stamp}
-        </span>
+      {(label || stamp) && (
+        <div className="flex flex-col items-center gap-1 mt-1.5">
+          {label && (
+            <span className="block text-center font-mono text-[10px] font-bold uppercase opacity-85">
+              {label}
+            </span>
+          )}
+          {stamp && (
+            <span
+              className={`stamp-badge text-[10px] px-2 py-0.5 whitespace-nowrap border border-[#1a1f14] ${
+                stampDark ? 'bg-[#1f2418] text-[#e7dec5]' : 'bg-[#8f2d1e] text-[#f6eedc]'
+              }`}
+            >
+              {stamp}
+            </span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -106,6 +110,14 @@ export const BiddingWarGame: React.FC = () => {
   useEffect(() => {
     setAnimateReveal(roomSettings.biddingWarAnimateFlips !== false);
   }, [roomSettings.biddingWarAnimateFlips]);
+
+  useEffect(() => {
+    const minWar =
+      biddingWarState?.warCurrentBid !== null && biddingWarState?.warCurrentBid !== undefined
+        ? biddingWarState.warCurrentBid + 1
+        : 4;
+    setWarBidValue((prev) => Math.max(minWar, Math.min(40, prev)));
+  }, [biddingWarState?.warCurrentBid, biddingWarState?.phase]);
 
   useEffect(() => {
     if (biddingWarState?.phase === 'WAR_REVEAL') {
@@ -350,33 +362,64 @@ export const BiddingWarGame: React.FC = () => {
               </div>
             )}
 
-            {phase === 'WAR_BIDDING' && isMyTurn && !isTv && (
-              <form onSubmit={handleWarRaise} className="flex flex-wrap items-center justify-center gap-2.5">
-                <input
-                  type="number"
-                  min={warCurrentBid === null ? 4 : warCurrentBid + 1}
-                  max={40}
-                  value={warBidValue}
-                  onChange={(e) => setWarBidValue(Number(e.target.value))}
-                  className="input-print w-20 px-2.5 py-2 text-center font-mono font-bold text-lg bg-[#e7dec5] text-[#1a1f14]"
-                />
-                <button
-                  type="submit"
-                  className="btn-stamp px-5 py-2 bg-[#d4b26a] text-[#1a1f14] text-sm"
-                >
-                  {warCurrentBid === null ? 'OPEN BID (4–40)' : `RAISE TO ${warBidValue}`}
-                </button>
-                {warCurrentBid !== null && (
-                  <button
-                    type="button"
-                    onClick={handleWarCall}
-                    className="btn-stamp px-5 py-2 bg-[#8f2d1e] text-[#f6eedc] text-sm"
-                  >
-                    CALL! (Win if &lt; {warCurrentBid})
-                  </button>
-                )}
-              </form>
-            )}
+            {phase === 'WAR_BIDDING' && isMyTurn && !isTv && (() => {
+              const minWar = warCurrentBid === null ? 4 : warCurrentBid + 1;
+              const safeWarBid = Math.max(minWar, Math.min(40, warBidValue));
+              return (
+                <form onSubmit={handleWarRaise} className="w-full max-w-md flex flex-col items-center gap-3">
+                  <div className="w-full flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setWarBidValue(Math.max(minWar, safeWarBid - 1))}
+                      disabled={safeWarBid <= minWar}
+                      className="btn-stamp w-10 h-10 bg-[#e7dec5] text-[#1a1f14] text-xl font-bold disabled:opacity-40 shrink-0"
+                      aria-label="Decrease war bid"
+                    >
+                      &minus;
+                    </button>
+                    <input
+                      type="range"
+                      min={minWar}
+                      max={40}
+                      step={1}
+                      value={safeWarBid}
+                      onChange={(e) => setWarBidValue(Number(e.target.value))}
+                      className="flex-1 h-2.5 accent-[#d4b26a] cursor-pointer"
+                      aria-label="War bid amount"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setWarBidValue(Math.min(40, safeWarBid + 1))}
+                      disabled={safeWarBid >= 40}
+                      className="btn-stamp w-10 h-10 bg-[#e7dec5] text-[#1a1f14] text-xl font-bold disabled:opacity-40 shrink-0"
+                      aria-label="Increase war bid"
+                    >
+                      +
+                    </button>
+                    <span className="font-mono text-2xl font-extrabold w-12 text-center bg-[#e7dec5] text-[#1a1f14] border-2 border-[#1a1f14] rounded py-1 shrink-0">
+                      {safeWarBid}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="submit"
+                      className="btn-stamp px-5 py-2 bg-[#d4b26a] text-[#1a1f14] text-sm"
+                    >
+                      {warCurrentBid === null ? `OPEN BID (${safeWarBid})` : `RAISE TO ${safeWarBid}`}
+                    </button>
+                    {warCurrentBid !== null && (
+                      <button
+                        type="button"
+                        onClick={handleWarCall}
+                        className="btn-stamp px-5 py-2 bg-[#8f2d1e] text-[#f6eedc] text-sm"
+                      >
+                        CALL! (Win if &lt; {warCurrentBid})
+                      </button>
+                    )}
+                  </div>
+                </form>
+              );
+            })()}
 
             {phase === 'WAR_BIDDING' && (!isMyTurn || isTv) && (
               <div className="flex flex-col items-center gap-2">
@@ -466,30 +509,64 @@ export const BiddingWarGame: React.FC = () => {
                 {isMyTurn && !isTv ? (
                   <form
                     onSubmit={phase === 'FIRST_BID' ? handleSubmitFirst : handleSubmitCounter}
-                    className="flex flex-col items-center gap-2.5"
+                    className="w-full max-w-md flex flex-col items-center gap-3"
                   >
-                    <span className="font-mono text-xs uppercase text-[#d4b26a]">
+                    <span className="font-mono text-xs uppercase text-[#d4b26a] text-center">
                       {phase === 'FIRST_BID'
                         ? `Your turn — bid the sum of both cards (2–20)`
                         : `First bid was ${firstBid}. Counter-bid at least 2 away (${rangeHint})`}
                     </span>
-                    <div className="flex items-center gap-2.5">
+                    <div className="w-full flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setBidValue(Math.max(2, bidValue - 1))}
+                        disabled={bidValue <= 2}
+                        className="btn-stamp w-10 h-10 bg-[#e7dec5] text-[#1a1f14] text-xl font-bold disabled:opacity-40 shrink-0"
+                        aria-label="Decrease bid"
+                      >
+                        &minus;
+                      </button>
                       <input
-                        type="number"
+                        type="range"
                         min={2}
                         max={20}
+                        step={1}
                         value={bidValue}
                         onChange={(e) => setBidValue(Number(e.target.value))}
-                        className="input-print w-20 px-2.5 py-2 text-center font-mono font-bold text-lg bg-[#e7dec5] text-[#1a1f14]"
+                        className="flex-1 h-2.5 accent-[#d4b26a] cursor-pointer"
+                        aria-label="Sum bid"
                       />
                       <button
-                        type="submit"
-                        disabled={phase === 'COUNTER_BID' && !counterLegal}
-                        className="btn-stamp px-6 py-2 bg-[#d4b26a] text-[#1a1f14] text-base disabled:opacity-45"
+                        type="button"
+                        onClick={() => setBidValue(Math.min(20, bidValue + 1))}
+                        disabled={bidValue >= 20}
+                        className="btn-stamp w-10 h-10 bg-[#e7dec5] text-[#1a1f14] text-xl font-bold disabled:opacity-40 shrink-0"
+                        aria-label="Increase bid"
                       >
-                        {phase === 'FIRST_BID' ? 'BID SUM' : 'COUNTER-BID'}
+                        +
                       </button>
+                      <span
+                        className={`font-mono text-2xl font-extrabold w-12 text-center border-2 border-[#1a1f14] rounded py-1 shrink-0 ${
+                          phase === 'COUNTER_BID' && !counterLegal
+                            ? 'bg-[#8f2d1e] text-[#f6eedc]'
+                            : 'bg-[#e7dec5] text-[#1a1f14]'
+                        }`}
+                      >
+                        {bidValue}
+                      </span>
                     </div>
+                    {phase === 'COUNTER_BID' && !counterLegal && (
+                      <span className="font-mono text-[11px] font-bold text-[#f4b0a7]">
+                        Must be at least 2 away from {firstBid} ({rangeHint})
+                      </span>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={phase === 'COUNTER_BID' && !counterLegal}
+                      className="btn-stamp px-7 py-2 bg-[#d4b26a] text-[#1a1f14] text-base disabled:opacity-45"
+                    >
+                      {phase === 'FIRST_BID' ? `BID ${bidValue}` : `COUNTER-BID ${bidValue}`}
+                    </button>
                   </form>
                 ) : (
                   <div className="flex flex-col items-center gap-2">
