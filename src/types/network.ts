@@ -34,6 +34,7 @@ export interface Player {
   ownerId?: string; // Peer ID of the device that added/owns this bot (drives BYOK Gemini calls)
   systemPrompt?: string;
   traceConsent?: boolean; // Explicit opt-in to record anonymized Sketch traces for offline dataset export
+  traceOptOut?: boolean; // Individual opt-out when room-level trace collection is enabled
 }
 
 export type PlayerProfile = Omit<Player, 'id' | 'connected' | 'isHost'>;
@@ -53,6 +54,7 @@ export interface RoomSettings {
   biddingWarAnimateFlips?: boolean; // Bidding War: default true
   lobbyStage?: 'pick' | 'setup'; // Syncs Display & Player Lobby between Stage 1 (game picker) and Stage 2 (setup)
   displayMusicMuted?: boolean; // Allows Lobby Controller / Host to mute Spectator Display music remotely
+  collectTraces?: boolean; // Room-level anonymized Sketch drawing capture (saved in host localStorage, individual opt-out supported)
 }
 
 export interface NetworkEnvelope<T = unknown> {

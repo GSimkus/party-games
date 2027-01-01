@@ -4,11 +4,14 @@ import { SKETCH_INK_COLORS, SKETCH_PAPER_BG } from '../SketchCanvas';
 import { dealUniquePrompts, getPromptMetadata } from '../sketchPrompts';
 import {
   buildHumanTraceRecord,
+  collectConsentedChainTraces,
   formatTracesAsJsonl,
+  PlayerGuessEntry,
   TRACE_PALETTE_VERSION,
   TRACE_SCHEMA_VERSION
 } from '../traceExport';
-import { SketchStroke } from '../../../types/sketch';
+import { SketchGameState, SketchStroke } from '../../../types/sketch';
+import { Player } from '../../../types/network';
 
 // Golden parity fixture from docs/handback-party-games-parity.md Section 4.2
 const GOLDEN_SMILING_SUN_SQUARE: SketchStroke[] = [
@@ -193,5 +196,96 @@ describe('Procedrawal v1 Parity Contract', () => {
     const zanyMeta = getPromptMetadata("My dad can't stop sneezing");
     expect(zanyMeta.visual_brief).toBe('man sneezing with flying tissues');
     expect(zanyMeta.bucket).toBe('action_scene');
+  });
+
+  it('filters traces to consented human drawings, human labels, and human-voted Gemini bluffs in doodle_lie only', () => {
+    const players: Player[] = [
+      { id: 'h1', name: 'Alice', avatar: '🦊', color: '#111', role: 'player', isHost: true, connected: true, traceConsent: true },
+      { id: 'h2', name: 'Bob', avatar: '🐻', color: '#222', role: 'player', isHost: false, connected: true, traceConsent: false },
+      { id: 'b-gem', name: 'Gem', avatar: '🤖', color: '#333', role: 'player', isHost: false, connected: true, isBot: true, botType: 'gemini' },
+      { id: 'b-gem-unvoted', name: 'Gem2', avatar: '🤖', color: '#444', role: 'player', isHost: false, connected: true, isBot: true, botType: 'gemini' },
+      { id: 'b-loc', name: 'Loc', avatar: '🧠', color: '#555', role: 'player', isHost: false, connected: true, isBot: true, botType: 'local' }
+    ];
+
+    const doodleLieState: SketchGameState = {
+      mode: 'doodle_lie',
+      phase: 'CHAIN_REVEAL',
+      playerOrder: ['h1', 'h2', 'b-gem'],
+      stepSchedule: ['draw'],
+      currentStepIndex: 0,
+      activeChainIndex: 0,
+      stepSubmitted: {},
+      scores: {},
+      lastFinalePoints: {},
+      roundNumber: 1,
+      chains: [
+        {
+          id: 'c1',
+          category: 'easy',
+          originPrompt: 'Smiling sun',
+          entries: [
+            { kind: 'prompt', authorId: 'h1', text: 'Smiling sun' },
+            { kind: 'draw', authorId: 'h1', strokes: GOLDEN_SMILING_SUN_SQUARE }
+          ],
+          bluffs: {
+            h2: 'Happy orange',
+            'b-gem': 'Cheerful star',
+            'b-gem-unvoted': 'Yellow cookie',
+            'b-loc': 'Local decoy noise'
+          },
+          decoyBluffs: [],
+          voteOptions: [
+            { id: '__truth__', text: 'Smiling sun', isTruth: true },
+            { id: 'h2', text: 'Happy orange', authorId: 'h2', isTruth: false },
+            { id: 'b-gem', text: 'Cheerful star', authorId: 'b-gem', isTruth: false },
+            { id: 'b-gem-unvoted', text: 'Yellow cookie', authorId: 'b-gem-unvoted', isTruth: false },
+            { id: 'b-loc', text: 'Local decoy noise', authorId: 'b-loc', isTruth: false }
+          ],
+          votes: {
+            h2: 'b-gem', // human picked Gemini's bluff -> admits 'Cheerful star'
+            'b-loc': '__truth__', // bot vote -> excluded from human truth_votes
+            'b-gem': 'b-loc' // bot vote -> does NOT admit local bluff
+          }
+        },
+        {
+          // Non-consenting human & bot drawings must be skipped
+          id: 'c2',
+          category: 'easy',
+          originPrompt: 'Penguin',
+          entries: [
+            { kind: 'prompt', authorId: 'b-gem', text: 'Penguin' },
+            { kind: 'draw', authorId: 'b-gem', strokes: GOLDEN_SMILING_SUN_SQUARE },
+            { kind: 'caption', authorId: 'h2', text: 'Bird' },
+            { kind: 'draw', authorId: 'h2', strokes: GOLDEN_SMILING_SUN_SQUARE }
+          ],
+          bluffs: {},
+          decoyBluffs: [],
+          voteOptions: [],
+          votes: {}
+        }
+      ]
+    };
+
+    const collected = collectConsentedChainTraces(doodleLieState, players);
+    expect(collected).toHaveLength(1);
+    const rec = collected[0].record;
+    expect(rec.prompt).toBe('Smiling sun');
+    expect(rec.eval_signals?.total_votes).toBe(1); // Only human h2 counted
+    expect(rec.eval_signals?.truth_votes).toBe(0); // Bot b-loc's truth vote excluded
+    expect(rec.eval_signals?.guess_correct).toBe(false);
+    const guesses = (rec.eval_signals?.player_guesses || []) as PlayerGuessEntry[];
+    expect(guesses.map((g) => g.text)).toEqual(['Happy orange', 'Cheerful star']);
+    expect(guesses.map((g) => g.author_kind)).toEqual(['human', 'gemini_human_voted']);
+
+    // Room-level capture admits h2 unless h2 explicitly opted out
+    const roomCollected = collectConsentedChainTraces(doodleLieState, players, true);
+    expect(roomCollected).toHaveLength(2); // h1 + h2 (still skips b-gem)
+
+    const playersWithOptOut = players.map((p) =>
+      p.id === 'h2' ? { ...p, traceOptOut: true } : p
+    );
+    const afterOptOut = collectConsentedChainTraces(doodleLieState, playersWithOptOut, true);
+    expect(afterOptOut).toHaveLength(1);
+    expect(afterOptOut[0].record.prompt).toBe('Smiling sun');
   });
 });

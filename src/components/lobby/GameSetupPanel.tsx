@@ -359,6 +359,15 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
                         );
                       })}
                     </div>
+                    <label className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={!!roomSettings.collectTraces}
+                        onChange={(e) => onUpdateSettings({ collectTraces: e.target.checked })}
+                        className="w-3.5 h-3.5 accent-[#2b5b6c] cursor-pointer"
+                      />
+                      <span>Save anonymized drawings (Room — remembered)</span>
+                    </label>
                   </div>
                 )}
 
@@ -444,6 +453,28 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
                 )}
               </div>
             )}
+
+          {/* Transparent notice when room-level anonymized drawing capture is active */}
+          {gameId === 'sketch' && roomSettings.collectTraces && (
+            <div className="px-3 py-2 rounded border-2 border-[#2b5b6c] bg-[#e5f0f2] text-[#1f3b45] font-mono text-[11px] flex items-center justify-between gap-2 flex-wrap">
+              <span>
+                <strong>Dataset Notice:</strong> This room is saving anonymized drawings &amp; guesses for offline export (zero names/IDs).
+              </span>
+              {localPlayer && localPlayer.role === 'player' && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateLocalPlayer({ traceOptOut: !localPlayer.traceOptOut })}
+                  className={`px-2.5 py-0.5 rounded border border-[#1f2022] font-bold text-[10px] uppercase ${
+                    localPlayer.traceOptOut
+                      ? 'bg-[#2e6f56] text-[#faf6ec]'
+                      : 'bg-[#faf6ec] text-[#8d2416]'
+                  }`}
+                >
+                  {localPlayer.traceOptOut ? 'Opted Out (Re-enable)' : 'Opt Out'}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Player & Bot Roster (Spectator Displays are NOT players and are excluded) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">

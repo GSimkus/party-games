@@ -16,7 +16,7 @@ export const BRAND = {
  * PeerJS room discovery or wipes localStorage preferences.
  */
 export const APP_PROTOCOL = {
-  version: '0.9.5',
+  version: '0.9.6',
   commit: typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : 'dev',
   peerRoomPrefix: 'party-games-',
   storageKeys: {
@@ -31,6 +31,7 @@ export const APP_PROTOCOL = {
     savedStrategyBots: 'bw_saved_strategy_bots',
     savedBotProfiles: 'bw_saved_bot_profiles',
     traceConsent: 'bw_trace_consent',
+    roomCollectTraces: 'bw_room_collect_traces',
     humanTraces: 'bw_human_traces'
   }
 } as const;

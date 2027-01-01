@@ -48,9 +48,11 @@ const MODE_LABELS: Record<SketchMode, string> = {
 export const SketchGame: React.FC = () => {
   const {
     sketchState,
+    roomSettings,
     players,
     localPlayer,
     canControlLobby,
+    updateLocalPlayer,
     dispatchSketchAction
   } = useNetwork();
 
@@ -91,7 +93,12 @@ export const SketchGame: React.FC = () => {
       if (!assignedChain || draftStrokes.length === 0) return;
       audio.playSketchSubmit();
       const imageDataUrl = canvasRef.current?.exportWebP(448, 0.72) || undefined;
-      if (!localPlayer.isHost && localPlayer.traceConsent && !localPlayer.isBot) {
+      if (
+        !localPlayer.isHost &&
+        !localPlayer.isBot &&
+        !localPlayer.traceOptOut &&
+        localPlayer.traceConsent
+      ) {
         const promptForStep =
           prevEntry && (prevEntry.kind === 'prompt' || prevEntry.kind === 'caption')
             ? prevEntry.text
@@ -255,6 +262,22 @@ export const SketchGame: React.FC = () => {
               <span className="font-mono text-[10px] text-[#7a7160] block mt-0.5">
                 Drawings only &mdash; no letters, words, or numbers
               </span>
+              {roomSettings.collectTraces && !localPlayer.isBot && (
+                <div className="mt-1.5 inline-flex items-center gap-2 font-mono text-[10px] text-[#2b5b6c]">
+                  <span>
+                    {localPlayer.traceOptOut
+                      ? 'Your drawings are opted out of dataset capture.'
+                      : 'Saving anonymized drawings for dataset.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateLocalPlayer({ traceOptOut: !localPlayer.traceOptOut })}
+                    className="underline font-bold"
+                  >
+                    {localPlayer.traceOptOut ? 'Re-enable' : 'Opt out'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <SketchCanvas
