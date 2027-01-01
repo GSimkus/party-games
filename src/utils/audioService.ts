@@ -2,7 +2,14 @@
 // To override any sound with your own recording later, place the file in public/audio/sfx/<id>.mp3
 // (or public/audio/music/<scene>.mp3) and list its path in CUSTOM_SFX_URLS / CUSTOM_MUSIC_URLS.
 
-export type MusicScene = 'lobby' | 'spectrum' | 'cipher' | 'sketch';
+export type MusicScene =
+  | 'lobby'
+  | 'spectrum'
+  | 'cipher'
+  | 'sketch'
+  | 'bidding_war'
+  | 'cancel_out'
+  | 'poison_pill';
 
 const CUSTOM_SFX_URLS: Partial<Record<string, string>> = {};
 const CUSTOM_MUSIC_URLS: Partial<Record<MusicScene, string>> = {};
@@ -242,6 +249,88 @@ class AudioService {
           if (mel[s % 8] && s % 3 !== 2) this.note(mel[s % 8], 0.14, 'triangle', 0.085);
           if (b[s % 4]) this.note(b[s % 4], 0.16, 'sine', 0.095);
           if (s % 2 === 1) this.noise(0.035, 3800, 'bandpass', 0.035);
+        }
+      },
+      // Somber WW2 snare cadence + low muted brass trumpet
+      bidding_war: {
+        ms: 310,
+        fn: (s) => {
+          const step = s % 16;
+          if ([0, 2, 4, 6, 8, 10, 12, 13, 14].includes(step)) {
+            this.noise(0.055, 2200, 'bandpass', step % 4 === 0 ? 0.13 : 0.075);
+          }
+          if (step === 14) this.noise(0.04, 2700, 'bandpass', 0.085, 0.07);
+          if (step === 0 || step === 8) this.note(73.4, 0.3, 'sine', 0.15);
+          const horn = [196, 0, 0, 233.1, 293.7, 0, 261.6, 0, 233.1, 0, 220, 0, 196, 0, 0, 0];
+          const freq = horn[step];
+          if (freq && this.ctx && this.masterGain) {
+            const t = this.ctx.currentTime;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(freq * 2.2, t);
+            filter.frequency.exponentialRampToValueAtTime(freq * 5.0, t + 0.07);
+            filter.frequency.exponentialRampToValueAtTime(freq * 2.5, t + 0.5);
+            filter.Q.value = 1.4;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.042, t + 0.045);
+            g.gain.setValueAtTime(0.036, t + 0.32);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
+            [-4, 4].forEach((detune) => {
+              const o = this.ctx!.createOscillator();
+              o.type = 'sawtooth';
+              o.frequency.setValueAtTime(freq, t);
+              o.detune.value = detune;
+              o.connect(filter);
+              o.start(t);
+              o.stop(t + 0.54);
+            });
+            filter.connect(g);
+            g.connect(this.masterGain);
+          }
+        }
+      },
+      // Option 5: Slower, quieter G-Major 70s TV Gameshow groove (country-funk bass + soft banjo pluck + light brass)
+      cancel_out: {
+        ms: 260,
+        fn: (s) => {
+          const bar = Math.floor(s / 8) % 4;
+          const b = s % 8;
+          const roots = [98.0, 98.0, 130.8, 146.8];
+          const fifths = [146.8, 146.8, 196.0, 220.0];
+          if (b === 0 || b === 4) this.note(roots[bar], 0.16, 'triangle', 0.11);
+          if (b === 2 || b === 6) this.note(fifths[bar], 0.14, 'triangle', 0.085);
+          if (b % 2 === 1) this.noise(0.04, 2900, 'bandpass', 0.045);
+          const banjos = [
+            [392, 493.9, 587.3, 493.9, 784, 587.3, 493.9, 392],
+            [392, 493.9, 587.3, 739.9, 784, 587.3, 493.9, 392],
+            [523.3, 659.3, 784, 659.3, 523.3, 659.3, 784, 659.3],
+            [587.3, 740.0, 880, 740.0, 587.3, 493.9, 440, 392]
+          ];
+          this.note(banjos[bar][b], 0.07, 'sawtooth', 0.011);
+          this.note(banjos[bar][b], 0.08, 'triangle', 0.025);
+          if ((b === 0 || b === 3 || b === 6) && this.ctx && this.masterGain) {
+            const chord = bar < 2 ? [392, 493.9, 587.3] : bar === 2 ? [523.3, 659.3, 784] : [440, 587.3, 740];
+            chord.forEach((f) => this.note(f, b === 6 ? 0.2 : 0.11, 'triangle', 0.018));
+          }
+        }
+      },
+      // Bouncy NES-era chiptune (square lead + triangle bass + pulse percussion)
+      poison_pill: {
+        ms: 155,
+        fn: (s) => {
+          const step = s % 16;
+          const lead = [
+            659.3, 698.5, 659.3, 587.3, 523.3, 0, 659.3, 0,
+            784.0, 0, 659.3, 587.3, 523.3, 587.3, 659.3, 0
+          ];
+          const bass = [
+            130.8, 0, 196.0, 0, 164.8, 0, 196.0, 0,
+            146.8, 0, 220.0, 0, 196.0, 0, 146.8, 196.0
+          ];
+          if (lead[step]) this.note(lead[step], 0.1, 'square', 0.032);
+          if (bass[step]) this.note(bass[step], 0.13, 'triangle', 0.12);
+          if (step % 4 === 2) this.noise(0.025, 4800, 'highpass', 0.035);
         }
       }
     };

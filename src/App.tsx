@@ -7,6 +7,9 @@ import { FeedbackModal } from './components/modals/FeedbackModal';
 import { SpectrumGame } from './games/spectrum/SpectrumGame';
 import { CipherGame } from './games/cipher/CipherGame';
 import { SketchGame } from './games/sketch/SketchGame';
+import { BiddingWarGame } from './games/biddingWar/BiddingWarGame';
+import { CancelOutGame } from './games/cancelOut/CancelOutGame';
+import { PoisonPillGame } from './games/poisonPill/PoisonPillGame';
 import { useWakeLock } from './utils/useWakeLock';
 import { audio, MusicScene } from './utils/audioService';
 import { installGlobalErrorHooks } from './utils/debugLog';
@@ -22,6 +25,9 @@ const GameRouter: React.FC = () => {
     spectrumState,
     cipherState,
     sketchState,
+    biddingWarState,
+    cancelOutState,
+    poisonPillState,
     isHost,
     canControlLobby,
     disconnect,
@@ -47,6 +53,12 @@ const GameRouter: React.FC = () => {
     ? 'cipher'
     : sketchState
     ? 'sketch'
+    : biddingWarState
+    ? 'bidding_war'
+    : cancelOutState
+    ? 'cancel_out'
+    : poisonPillState
+    ? 'poison_pill'
     : 'lobby';
 
   // Switch procedural music scene ONLY when the scene string actually changes (never on dial drags / clicks!)
@@ -91,12 +103,28 @@ const GameRouter: React.FC = () => {
   const isPlayingSpectrum = !!spectrumState;
   const isPlayingCipher = !!cipherState;
   const isPlayingSketch = !!sketchState;
+  const isPlayingBiddingWar = !!biddingWarState;
+  const isPlayingCancelOut = !!cancelOutState;
+  const isPlayingPoisonPill = !!poisonPillState;
 
-  if (isPlayingSpectrum || isPlayingCipher || isPlayingSketch) {
+  if (
+    isPlayingSpectrum ||
+    isPlayingCipher ||
+    isPlayingSketch ||
+    isPlayingBiddingWar ||
+    isPlayingCancelOut ||
+    isPlayingPoisonPill
+  ) {
     const surfaceClass = isPlayingSpectrum
       ? 'tex-felt text-[#f6efe1]'
       : isPlayingSketch
       ? 'tex-sketch text-[#1f2022]'
+      : isPlayingBiddingWar
+      ? 'tex-bidding-war text-[#efe6cf]'
+      : isPlayingCancelOut
+      ? 'tex-cancel-out text-[#fef3c7]'
+      : isPlayingPoisonPill
+      ? 'tex-poison-pill text-[#1c2426]'
       : cipherTheme === 'dark'
       ? 'tex-dossier-dark cipher-theme cipher-dark'
       : 'tex-paper cipher-theme';
@@ -192,6 +220,9 @@ const GameRouter: React.FC = () => {
         <main className="flex-1 flex flex-col items-center justify-start">
           {isPlayingSpectrum && <SpectrumGame />}
           {isPlayingSketch && <SketchGame />}
+          {isPlayingBiddingWar && <BiddingWarGame />}
+          {isPlayingCancelOut && <CancelOutGame />}
+          {isPlayingPoisonPill && <PoisonPillGame />}
           {isPlayingCipher && (
             <CipherGame
               cipherTheme={cipherTheme}

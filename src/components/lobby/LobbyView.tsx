@@ -24,7 +24,14 @@ import {
 } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { generateRoomCode } from '../../network/peerService';
-import { PlayerRole, TeamId } from '../../types/network';
+import { PlayerRole, StrategyBotPersonality, TeamId } from '../../types/network';
+import {
+  cycleStrategyPersonality,
+  GAME_META,
+  getLaunchIssue,
+  partitionPlayersForGame,
+  STRATEGY_PERSONALITIES
+} from '../../config/games';
 import { SketchMode } from '../../types/sketch';
 import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
@@ -126,6 +133,7 @@ export const LobbyView: React.FC = () => {
     addBot,
     removeBot,
     setPlayerTeam,
+    setBotPersonality,
     passHostTo,
     createRoom,
     joinRoom,
@@ -145,6 +153,7 @@ export const LobbyView: React.FC = () => {
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [showBotModal, setShowBotModal] = useState<boolean>(false);
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
+  const [lobbyStage, setLobbyStage] = useState<'pick' | 'setup'>('pick');
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [localBotState, setLocalBotState] = useState<LocalBotState>(() => localBotService.getState());
@@ -346,8 +355,16 @@ export const LobbyView: React.FC = () => {
     );
   }
 
+  const currentGameMeta = GAME_META[roomSettings.gameId];
+  const { activeSeats, overflowSpectators } = partitionPlayersForGame(players, roomSettings.gameId);
+  const overflowIds = new Set(overflowSpectators.map((p) => p.id));
+  const launchIssue = getLaunchIssue(players, roomSettings.gameId);
+  const launchBlocked = !!launchIssue?.blocking;
+  const isStrategyGame = currentGameMeta.botKind === 'strategy';
+  const usesTeams = currentGameMeta.usesTeams;
+
   // ==================== INSIDE ROOM: DUAL-IDENTITY TABLETOP HUB ====================
-  const playablePlayers = players.filter((p) => p.role === 'player' || p.isBot);
+  const playablePlayers = activeSeats;
   const playableCount = playablePlayers.length;
   const hostIsTv = players.some((p) => p.isHost && p.role === 'spectator_tv');
   const controllerPlayerId = hostIsTv
@@ -500,13 +517,17 @@ export const LobbyView: React.FC = () => {
           </section>
         )}
 
-        {/* Three Physical Game Boxes */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {/* STAGE 1: Six Physical Game Boxes (Host clicks a box to enter Stage 2 setup) */}
+        <section className={`grid grid-cols-1 md:grid-cols-3 gap-5 ${canControlLobby && lobbyStage === 'setup' ? 'hidden' : ''}`}>
           {/* SPECTRUM BOX */}
           <button
             type="button"
             disabled={!canControlLobby}
-            onClick={() => canControlLobby && updateSettings({ gameId: 'spectrum' })}
+            onClick={() => {
+              if (!canControlLobby) return;
+              updateSettings({ gameId: 'spectrum' });
+              setLobbyStage('setup');
+            }}
             className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
               roomSettings.gameId === 'spectrum'
                 ? 'bg-[#f6efe1] text-[#1f2022] border-[#d9a441] shadow-[6px_6px_0_#d9a441] -translate-y-0.5'
@@ -544,7 +565,11 @@ export const LobbyView: React.FC = () => {
           <button
             type="button"
             disabled={!canControlLobby}
-            onClick={() => canControlLobby && updateSettings({ gameId: 'cipher' })}
+            onClick={() => {
+              if (!canControlLobby) return;
+              updateSettings({ gameId: 'cipher' });
+              setLobbyStage('setup');
+            }}
             className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
               roomSettings.gameId === 'cipher'
                 ? 'bg-[#1a1b19] text-[#f3ede0] border-[#c83e2b] shadow-[6px_6px_0_#c83e2b] -translate-y-0.5'
@@ -582,7 +607,11 @@ export const LobbyView: React.FC = () => {
           <button
             type="button"
             disabled={!canControlLobby}
-            onClick={() => canControlLobby && updateSettings({ gameId: 'sketch' })}
+            onClick={() => {
+              if (!canControlLobby) return;
+              updateSettings({ gameId: 'sketch' });
+              setLobbyStage('setup');
+            }}
             className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
               roomSettings.gameId === 'sketch'
                 ? 'bg-[#fffdf8] text-[#1f2022] border-[#2b5b6c] shadow-[6px_6px_0_#2b5b6c] -translate-y-0.5'
@@ -615,10 +644,142 @@ export const LobbyView: React.FC = () => {
               </p>
             </div>
           </button>
+
+          {/* Box 4: BIDDING WAR */}
+          <button
+            type="button"
+            disabled={!canControlLobby}
+            onClick={() => {
+              if (!canControlLobby) return;
+              updateSettings({ gameId: 'bidding_war' });
+              setLobbyStage('setup');
+            }}
+            className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
+              roomSettings.gameId === 'bidding_war'
+                ? 'bg-[#3f4a32] text-[#efe6cf] border-[#d4b26a] shadow-[6px_6px_0_#d4b26a] -translate-y-0.5'
+                : 'bg-[#3f4a32] text-[#efe6cf] border-[#1f2022] shadow-[5px_5px_0_#0f100e] opacity-85 hover:opacity-100 hover:-translate-y-0.5'
+            } ${!canControlLobby ? 'cursor-default' : 'cursor-pointer'}`}
+          >
+            <div className="w-full flex items-center justify-between mb-3">
+              <span
+                className={`stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] ${
+                  roomSettings.gameId === 'bidding_war'
+                    ? 'bg-[#d4b26a] text-[#1a1f14] border-[#1a1f14]'
+                    : 'bg-[#2f3825] text-[#efe6cf] border-[#d4b26a]/60'
+                }`}
+              >
+                {roomSettings.gameId === 'bidding_war' ? 'SELECTED' : 'SELECT BOX'}
+              </span>
+              <span className="stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] border-[#d4b26a]/70 bg-[#2f3825]">
+                2 PLAYERS
+              </span>
+            </div>
+            <div className="text-center my-2">
+              <span className="font-mono text-4xl font-extrabold tracking-widest text-[#d4b26a]">
+                ⚔️ 13
+              </span>
+            </div>
+            <div className="text-center mt-1">
+              <h2 className="font-display text-4xl font-extrabold leading-none tracking-wider">
+                BIDDING WAR
+              </h2>
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#efe6cf]/75 mt-2">
+                Sum-bidding duel &amp; 4-card war
+              </p>
+            </div>
+          </button>
+
+          {/* Box 5: CANCEL-OUT */}
+          <button
+            type="button"
+            disabled={!canControlLobby}
+            onClick={() => {
+              if (!canControlLobby) return;
+              updateSettings({ gameId: 'cancel_out' });
+              setLobbyStage('setup');
+            }}
+            className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
+              roomSettings.gameId === 'cancel_out'
+                ? 'bg-[#2a1930] text-[#fef3c7] border-[#f5c451] shadow-[6px_6px_0_#f5c451] -translate-y-0.5'
+                : 'bg-[#2a1930] text-[#fef3c7] border-[#1f2022] shadow-[5px_5px_0_#0f100e] opacity-85 hover:opacity-100 hover:-translate-y-0.5'
+            } ${!canControlLobby ? 'cursor-default' : 'cursor-pointer'}`}
+          >
+            <div className="w-full flex items-center justify-between mb-3">
+              <span
+                className={`stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] ${
+                  roomSettings.gameId === 'cancel_out'
+                    ? 'bg-[#e05a47] text-[#fef3c7] border-[#140b18]'
+                    : 'bg-[#1a0f1f] text-[#fef3c7] border-[#f5c451]/60'
+                }`}
+              >
+                {roomSettings.gameId === 'cancel_out' ? 'SELECTED' : 'SELECT BOX'}
+              </span>
+              <span className="stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] border-[#f5c451]/70 bg-[#1a0f1f]">
+                3–8 PLAYERS
+              </span>
+            </div>
+            <div className="text-center my-2">
+              <span className="font-mono text-4xl font-extrabold tracking-widest text-[#5eead4]">
+                ✖ 🎱
+              </span>
+            </div>
+            <div className="text-center mt-1">
+              <h2 className="font-display text-4xl font-extrabold leading-none tracking-wider">
+                CANCEL-OUT
+              </h2>
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#fef3c7]/75 mt-2">
+                Co-op 1-word hints &bull; dupes drop
+              </p>
+            </div>
+          </button>
+
+          {/* Box 6: POISON PILL */}
+          <button
+            type="button"
+            disabled={!canControlLobby}
+            onClick={() => {
+              if (!canControlLobby) return;
+              updateSettings({ gameId: 'poison_pill' });
+              setLobbyStage('setup');
+            }}
+            className={`text-left p-5 md:p-6 rounded-xl border-[3px] flex flex-col justify-between transition duration-150 ${
+              roomSettings.gameId === 'poison_pill'
+                ? 'bg-[#e9f2ee] text-[#1c2426] border-[#e0483e] shadow-[6px_6px_0_#e0483e] -translate-y-0.5'
+                : 'bg-[#e9f2ee] text-[#1c2426] border-[#1c2426] shadow-[5px_5px_0_#0f100e] opacity-85 hover:opacity-100 hover:-translate-y-0.5'
+            } ${!canControlLobby ? 'cursor-default' : 'cursor-pointer'}`}
+          >
+            <div className="w-full flex items-center justify-between mb-3">
+              <span
+                className={`stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] ${
+                  roomSettings.gameId === 'poison_pill'
+                    ? 'bg-[#e0483e] text-white border-[#1c2426]'
+                    : 'bg-[#fafcf9] text-[#1c2426] border-[#1c2426]'
+                }`}
+              >
+                {roomSettings.gameId === 'poison_pill' ? 'SELECTED' : 'SELECT BOX'}
+              </span>
+              <span className="stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] border-[#1c2426] bg-[#fafcf9]">
+                2–6 PLAYERS
+              </span>
+            </div>
+            <div className="text-center my-2">
+              <span className="font-mono text-4xl font-extrabold tracking-widest">
+                💊 ☠️
+              </span>
+            </div>
+            <div className="text-center mt-1">
+              <h2 className="font-display text-4xl font-extrabold leading-none tracking-wider">
+                POISON PILL
+              </h2>
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#1c2426]/70 mt-2">
+                Bluff-and-flip &bull; dodge the trap
+              </p>
+            </div>
+          </button>
         </section>
 
-        {/* Players Strip + Launch Control */}
-        <section className="relative pt-3">
+        {/* STAGE 2: Game-Specific Setup & Players Strip */}
+        <section className={`relative pt-3 ${canControlLobby && lobbyStage === 'pick' ? 'hidden' : ''}`}>
           <div className="inline-flex items-center gap-2 bg-[#e3d8c1] text-[#1f2022] border-2 border-[#1f2022] border-b-0 rounded-t-md px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-widest ml-4 relative z-10 -mb-[2px]">
             <span>Players in Room ({players.length})</span>
             <span className="opacity-40">&bull;</span>
@@ -626,55 +787,90 @@ export const LobbyView: React.FC = () => {
           </div>
 
           <div className="card-print-lg bg-[#faf6ec] rounded-tl-md p-4 md:p-5 flex flex-col gap-4">
-            {/* Host / Room Leader Toolbar */}
+            {/* Host / Room Leader Toolbar (Game-Aware!) */}
             {canControlLobby && (
               <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-dashed border-[#c9bfa9]">
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => addBot('chaos')}
-                    className="btn-stamp bg-[#fceae7] text-[#8d2416] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
-                    title="Add Chaos Bot (Guess Goblin)"
+                    onClick={() => setLobbyStage('pick')}
+                    className="btn-stamp bg-[#ede5d4] text-[#1f2022] px-2.5 py-1.5 text-xs font-mono"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <Dices className="w-3.5 h-3.5" />
-                    <span>Chaos Bot</span>
+                    ← Change Game
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => addBot('local')}
-                    className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
-                    title="Add Free On-Device Local AI Bot (bge-small, ~33 MB cached once)"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <Cpu className="w-3.5 h-3.5" />
-                    <span>Local AI</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!geminiApiKey) {
-                        setShowBotModal(true);
-                      } else {
-                        setShowAddBotModal(true);
-                      }
-                    }}
-                    className="btn-stamp bg-[#e5f0f2] text-[#1f3b45] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
-                    title="Add Gemini LLM Bot"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <Bot className="w-3.5 h-3.5" />
-                    <span>AI Bot</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowBotModal(true)}
-                    className="btn-stamp bg-[#ede5d4] text-[#1f2022] p-1.5"
-                    title="Bot & API Settings"
-                    aria-label="Bot and API Settings"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </button>
+                  {isStrategyGame ? (
+                    STRATEGY_PERSONALITIES.map((pers) => (
+                      <button
+                        key={pers.id}
+                        type="button"
+                        onClick={() =>
+                          addBot(
+                            pers.id === 'chaos' ? 'chaos' : 'local',
+                            'white',
+                            undefined,
+                            undefined,
+                            `${pers.label} Bot`,
+                            undefined,
+                            undefined,
+                            pers.id
+                          )
+                        }
+                        className="btn-stamp bg-[#f3ead6] text-[#1f2022] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
+                        title={pers.blurb}
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{pers.label}</span>
+                      </button>
+                    ))
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => addBot('chaos')}
+                        className="btn-stamp bg-[#fceae7] text-[#8d2416] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
+                        title="Add Chaos Bot (Guess Goblin)"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <Dices className="w-3.5 h-3.5" />
+                        <span>Chaos Bot</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addBot('local')}
+                        className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
+                        title="Add Free On-Device Local AI Bot (bge-small, ~33 MB cached once)"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <Cpu className="w-3.5 h-3.5" />
+                        <span>Local AI</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!geminiApiKey) {
+                            setShowBotModal(true);
+                          } else {
+                            setShowAddBotModal(true);
+                          }
+                        }}
+                        className="btn-stamp bg-[#e5f0f2] text-[#1f3b45] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1"
+                        title="Add Gemini LLM Bot"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <Bot className="w-3.5 h-3.5" />
+                        <span>AI Bot</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowBotModal(true)}
+                        className="btn-stamp bg-[#ede5d4] text-[#1f2022] p-1.5"
+                        title="Bot & API Settings"
+                        aria-label="Bot and API Settings"
+                      >
+                        <Settings className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {roomSettings.gameId === 'spectrum' && (
@@ -782,9 +978,16 @@ export const LobbyView: React.FC = () => {
                           )}
                           {p.isBot && (
                             <span className="stamp-badge text-[9px] bg-[#1f2022] text-[#f3ede0] px-1.5 py-0.5">
-                              {p.botModel
+                              {isStrategyGame
+                                ? (p.botPersonality || 'balanced').toUpperCase()
+                                : p.botModel
                                 ? p.botModel.replace(/^models\//, '').replace(/^gemini-/, '')
                                 : 'BOT'}
+                            </span>
+                          )}
+                          {overflowIds.has(p.id) && (
+                            <span className="stamp-badge text-[9px] bg-[#d9a441]/30 border border-[#1f2022] text-[#1f2022] px-1.5 py-0.5">
+                              Spectating (Full)
                             </span>
                           )}
                           {p.systemPrompt && (
@@ -810,9 +1013,9 @@ export const LobbyView: React.FC = () => {
                           )}
                           {p.role === 'spectator_tv' ? (
                             <span className="inline-flex items-center gap-0.5 text-[#2b5b6c]">
-                              <Tv className="w-3 h-3" /> TV Display
+                              <Tv className="w-3 h-3" /> Spectator Display
                             </span>
-                          ) : (
+                          ) : usesTeams ? (
                             <span
                               className={`px-1.5 py-0.2 rounded border text-[9px] uppercase font-bold ${
                                 p.team === 'white'
@@ -822,12 +1025,12 @@ export const LobbyView: React.FC = () => {
                             >
                               {p.team}
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     </div>
 
-                    {isMe && p.role === 'player' && (
+                    {isMe && p.role === 'player' && usesTeams && (
                       <button
                         type="button"
                         onClick={() => {
@@ -844,17 +1047,34 @@ export const LobbyView: React.FC = () => {
 
                     {canControlLobby && p.isBot && (
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextTeam: TeamId = p.team === 'white' ? 'black' : 'white';
-                            setPlayerTeam(p.id, nextTeam);
-                          }}
-                          className="font-mono text-[10px] font-bold px-1.5 py-1 rounded border-[1.5px] border-[#1f2022] bg-[#faf6ec] hover:bg-[#e3d8c1] transition"
-                          title={`Move ${p.name} to ${p.team === 'white' ? 'Black' : 'White'} Team`}
-                        >
-                          <ArrowLeftRight className="w-3 h-3" />
-                        </button>
+                        {isStrategyGame && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBotPersonality(
+                                p.id,
+                                cycleStrategyPersonality(p.botPersonality as StrategyBotPersonality)
+                              )
+                            }
+                            className="font-mono text-[9px] font-bold uppercase px-1.5 py-1 rounded border-[1.5px] border-[#1f2022] bg-[#faf6ec] hover:bg-[#e3d8c1] transition"
+                            title="Cycle strategy personality"
+                          >
+                            {(p.botPersonality || 'balanced').slice(0, 4)}
+                          </button>
+                        )}
+                        {usesTeams && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextTeam: TeamId = p.team === 'white' ? 'black' : 'white';
+                              setPlayerTeam(p.id, nextTeam);
+                            }}
+                            className="font-mono text-[10px] font-bold px-1.5 py-1 rounded border-[1.5px] border-[#1f2022] bg-[#faf6ec] hover:bg-[#e3d8c1] transition"
+                            title={`Move ${p.name} to ${p.team === 'white' ? 'Black' : 'White'} Team`}
+                          >
+                            <ArrowLeftRight className="w-3 h-3" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => removeBot(p.id)}
@@ -888,8 +1108,19 @@ export const LobbyView: React.FC = () => {
                   {readyCount}/{playableCount} Ready
                 </span>
                 <span>
-                  Selected: <strong className="uppercase text-[#1f2022]">{roomSettings.gameId === 'sketch' ? 'Pass the Picture' : roomSettings.gameId}</strong>
+                  Selected: <strong className="uppercase text-[#1f2022]">{currentGameMeta.name}</strong>
                 </span>
+                {launchIssue && (
+                  <span
+                    className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded border ${
+                      launchIssue.blocking
+                        ? 'bg-[#fceae7] text-[#8d2416] border-[#c83e2b]'
+                        : 'bg-[#fff3cd] text-[#6b4e00] border-[#d9a441]'
+                    }`}
+                  >
+                    {launchIssue.message}
+                  </span>
+                )}
               </div>
 
               {canControlLobby ? (
@@ -899,16 +1130,11 @@ export const LobbyView: React.FC = () => {
                     audio.playGameStart();
                     startActiveGame();
                   }}
-                  disabled={!allReady}
-                  title={!allReady ? 'Waiting for all players to Ready Up' : undefined}
-                  className="btn-stamp bg-[#d9a441] text-[#1f2022] px-8 py-3 text-xl"
+                  disabled={!allReady || launchBlocked}
+                  title={launchBlocked ? launchIssue?.message : !allReady ? 'Waiting for all players to Ready Up' : undefined}
+                  className="btn-stamp bg-[#d9a441] text-[#1f2022] px-8 py-3 text-xl disabled:opacity-45"
                 >
-                  Start{' '}
-                  {roomSettings.gameId === 'spectrum'
-                    ? 'Spectrum'
-                    : roomSettings.gameId === 'sketch'
-                    ? 'Pass the Picture'
-                    : 'Cipher'}
+                  Start {currentGameMeta.name}
                 </button>
               ) : (
                 <span className="font-mono text-xs text-[#5b564b] bg-[#ede5d4] border border-dashed border-[#7d7564] px-3 py-2 rounded">

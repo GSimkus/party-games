@@ -265,3 +265,25 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #78756a;
 }
+
+/* ==================== NEW GAME SURFACES ==================== */
+.tex-bidding-war {
+  background-color: #3f4a32;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(255, 245, 210, 0.07), transparent 45%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 6px);
+}
+
+.tex-cancel-out {
+  background:
+    radial-gradient(circle at 50% 8%, rgba(235, 205, 130, 0.14), transparent 48%),
+    linear-gradient(180deg, #243b5e 0%, #1b2d4a 100%);
+}
+
+.tex-poison-pill {
+  background-color: #e9f2ee;
+  background-image:
+    linear-gradient(rgba(28, 36, 38, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(28, 36, 38, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}

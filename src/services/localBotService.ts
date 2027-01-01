@@ -5,11 +5,13 @@ import {
   SPECTRUM_CALIBRATION_K,
   averageVectors,
   cosineSimilarity,
+  cosineWithQuantized,
   diffToSpectrumRating,
   pickCipherClues,
   pickSpectrumClue,
   solveBest3of4Permutation
 } from './localBotMath';
+import { normalizeHintToken } from '../games/cancelOut/cancelOutLogic';
 import type { BotClueResult, BotGuessResult, CipherBotCluesResult, CipherBotGuessResult } from './botService';
 
 export type LocalBotLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -249,6 +251,88 @@ class LocalBotService {
       guess: perm,
       reasoning: `Compared clues against past slot centroids via local bge-small: [${perm.join(' - ')}].`
     };
+  }
+
+  public async generateCancelOutHint(targetWord: string): Promise<{ hint: string; reasoning: string }> {
+    await this.ensureLoaded();
+    const targetNorm = normalizeHintToken(targetWord);
+    const targetVec = await this.embed(targetWord.toLowerCase());
+    const bank = this.clueBank!;
+
+    const scored: Array<{ word: string; sim: number }> = [];
+    for (let i = 0; i < bank.phrases.length; i++) {
+      const phrase = bank.phrases[i].trim();
+      if (!phrase || /\s/.test(phrase)) continue;
+      const norm = normalizeHintToken(phrase);
+      if (!norm || norm === targetNorm) continue;
+      if (targetNorm && (norm.includes(targetNorm) || targetNorm.includes(norm))) continue;
+      scored.push({ word: phrase, sim: cosineWithQuantized(targetVec, bank, i) });
+    }
+
+    scored.sort((a, b) => b.sim - a.sim);
+    const lo = Math.min(5, Math.max(0, scored.length - 1));
+    const hi = Math.min(20, scored.length);
+    const band = scored.slice(lo, Math.max(lo + 1, hi));
+    const chosen = band[Math.floor(Math.random() * band.length)];
+
+    return {
+      hint: chosen ? chosen.word.toUpperCase() : 'MYSTERY',
+      reasoning: chosen
+        ? `Picked sideways band rank ${lo}–${hi} via bge-small (sim ${chosen.sim.toFixed(2)}).`
+        : 'Fallback hint: no safe single-word neighbor found.'
+    };
+  }
+
+  public async generateCancelOutGuess(
+    survivingHints: string[],
+    candidates: string[]
+  ): Promise<{ guess: string; reasoning: string }> {
+    await this.ensureLoaded();
+    const cleanHints = survivingHints.map((h) => h.trim()).filter(Boolean);
+    if (cleanHints.length === 0 || candidates.length === 0) {
+      const pick = candidates[Math.floor(Math.random() * candidates.length)] || 'PASS';
+      return {
+        guess: pick,
+        reasoning: 'All hints cancelled — blind guess.'
+      };
+    }
+
+    const hintVecs = await Promise.all(cleanHints.map((h) => this.embed(h.toLowerCase())));
+    const centroid = averageVectors(hintVecs);
+    const candVecs = await Promise.all(candidates.map((c) => this.embed(c.toLowerCase())));
+
+    let bestIdx = 0;
+    let bestSim = -Infinity;
+    for (let i = 0; i < candidates.length; i++) {
+      const sim = cosineSimilarity(centroid, candVecs[i]);
+      if (sim > bestSim) {
+        bestSim = sim;
+        bestIdx = i;
+      }
+    }
+
+    return {
+      guess: candidates[bestIdx],
+      reasoning: `Matched hint centroid via local bge-small (sim ${bestSim.toFixed(2)}).`
+    };
+  }
+
+  public async findSemanticDuplicates(
+    hints: string[],
+    threshold = 0.76
+  ): Promise<Array<{ i: number; j: number; similarity: number }>> {
+    if (this.state.status !== 'ready' || !this.extractor || hints.length < 2) return [];
+    const vecs = await Promise.all(hints.map((h) => this.embed(h.toLowerCase())));
+    const pairs: Array<{ i: number; j: number; similarity: number }> = [];
+    for (let i = 0; i < vecs.length; i++) {
+      for (let j = i + 1; j < vecs.length; j++) {
+        const sim = cosineSimilarity(vecs[i], vecs[j]);
+        if (sim >= threshold) {
+          pairs.push({ i, j, similarity: sim });
+        }
+      }
+    }
+    return pairs;
   }
 
   public async dispose(): Promise<void> {

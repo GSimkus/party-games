@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
-import { BotType, Player, PlayerProfile, RoomSettings, NetworkEnvelope, TeamId } from '../types/network';
+import { BotType, Player, PlayerProfile, RoomSettings, NetworkEnvelope, TeamId, StrategyBotPersonality } from '../types/network';
+import { partitionPlayersForGame } from '../config/games';
 import { SpectrumGameState, SpectrumAction } from '../types/spectrum';
 import { CipherGameState, CipherAction, CipherChatKind, CipherChatMessage, RoundTurn } from '../types/cipher';
 import {
@@ -9,6 +10,17 @@ import {
   makeChatThreadKey
 } from '../games/cipher/cipherChat';
 import { SketchGameState, SketchAction } from '../types/sketch';
+import { BiddingWarAction, BiddingWarGameState } from '../types/biddingWar';
+import { CancelOutAction, CancelOutGameState } from '../types/cancelOut';
+import { PoisonPillAction, PoisonPillGameState } from '../types/poisonPill';
+import { initBiddingWarState, pickBiddingWarBotAction, reduceBiddingWarAction } from '../games/biddingWar/biddingWarLogic';
+import {
+  CANCEL_OUT_WORDS,
+  initCancelOutState,
+  pickChaosCancelOutHint,
+  reduceCancelOutAction
+} from '../games/cancelOut/cancelOutLogic';
+import { initPoisonPillState, pickPoisonPillBotAction, reducePoisonPillAction } from '../games/poisonPill/poisonPillLogic';
 import { ConnectionStatus, peerService } from './peerService';
 import {
   evaluateRoundScores,
@@ -56,6 +68,9 @@ interface NetworkContextValue {
   sendCipherChat: (team: TeamId, kind: CipherChatKind, text: string) => void;
   askCipherBots: (team: TeamId, kind: CipherChatKind) => void;
   sketchState: SketchGameState | null;
+  biddingWarState: BiddingWarGameState | null;
+  cancelOutState: CancelOutGameState | null;
+  poisonPillState: PoisonPillGameState | null;
   geminiApiKey: string;
   setGeminiApiKey: (key: string) => void;
   geminiModel: string;
@@ -71,10 +86,12 @@ interface NetworkContextValue {
     systemPrompt?: string,
     name?: string,
     creativeModel?: string,
-    thinkingLevel?: ThinkingPreference
+    thinkingLevel?: ThinkingPreference,
+    botPersonality?: StrategyBotPersonality
   ) => void;
   removeBot: (botId: string) => void;
   setPlayerTeam: (playerId: string, team: TeamId) => void;
+  setBotPersonality: (playerId: string, personality: StrategyBotPersonality) => void;
   passHostTo: (targetPlayerId: string) => void;
   createRoom: (code: string, profile: PlayerProfile, settings?: Partial<RoomSettings>) => Promise<string>;
   joinRoom: (code: string, profile: PlayerProfile) => Promise<void>;
@@ -86,6 +103,9 @@ interface NetworkContextValue {
   dispatchSpectrumAction: (action: SpectrumAction) => void;
   dispatchCipherAction: (action: CipherAction) => void;
   dispatchSketchAction: (action: SketchAction) => void;
+  dispatchBiddingWarAction: (action: BiddingWarAction) => void;
+  dispatchCancelOutAction: (action: CancelOutAction) => void;
+  dispatchPoisonPillAction: (action: PoisonPillAction) => void;
 }
 
 const NetworkContext = createContext<NetworkContextValue | null>(null);
@@ -117,8 +137,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
 
   const setGeminiApiKey = (key: string) => {
-    setGeminiApiKeyState(key);
-    localStorage.setItem(APP_PROTOCOL.storageKeys.geminiApiKey, key);
+    const trimmed = key.trim();
+    setGeminiApiKeyState(trimmed);
+    if (trimmed) {
+      localStorage.setItem(APP_PROTOCOL.storageKeys.geminiApiKey, trimmed);
+    } else {
+      localStorage.removeItem(APP_PROTOCOL.storageKeys.geminiApiKey);
+    }
   };
 
   const [geminiModel, setGeminiModelState] = useState<string>(() => {
@@ -154,6 +179,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [spectrumState, setSpectrumState] = useState<SpectrumGameState | null>(null);
   const [cipherState, setCipherState] = useState<CipherGameState | null>(null);
   const [sketchState, setSketchState] = useState<SketchGameState | null>(null);
+  const [biddingWarState, setBiddingWarState] = useState<BiddingWarGameState | null>(null);
+  const [cancelOutState, setCancelOutState] = useState<CancelOutGameState | null>(null);
+  const [poisonPillState, setPoisonPillState] = useState<PoisonPillGameState | null>(null);
 
   const handoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const intentionalDisconnectRef = useRef<boolean>(false);
@@ -187,6 +215,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     spectrum: null as SpectrumGameState | null,
     cipher: null as CipherGameState | null,
     sketch: null as SketchGameState | null,
+    biddingWar: null as BiddingWarGameState | null,
+    cancelOut: null as CancelOutGameState | null,
+    poisonPill: null as PoisonPillGameState | null,
     apiKey: geminiApiKey,
     model: geminiModel,
     creativeModel: geminiCreativeModel,
@@ -200,6 +231,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       spectrum: spectrumState,
       cipher: cipherState,
       sketch: sketchState,
+      biddingWar: biddingWarState,
+      cancelOut: cancelOutState,
+      poisonPill: poisonPillState,
       apiKey: geminiApiKey,
       model: geminiModel,
       creativeModel: geminiCreativeModel,
@@ -211,6 +245,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     spectrumState,
     cipherState,
     sketchState,
+    biddingWarState,
+    cancelOutState,
+    poisonPillState,
     geminiApiKey,
     geminiModel,
     geminiCreativeModel,
@@ -240,13 +277,19 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     updatedSettings: RoomSettings,
     specState: SpectrumGameState | null,
     ciphState: CipherGameState | null,
-    skState: SketchGameState | null = null
+    skState: SketchGameState | null = null,
+    bwState: BiddingWarGameState | null = hostStateRef.current.biddingWar,
+    coState: CancelOutGameState | null = hostStateRef.current.cancelOut,
+    ppState: PoisonPillGameState | null = hostStateRef.current.poisonPill
   ) => {
     hostStateRef.current.players = updatedPlayers;
     hostStateRef.current.settings = updatedSettings;
     hostStateRef.current.spectrum = specState;
     hostStateRef.current.cipher = ciphState;
     hostStateRef.current.sketch = skState;
+    hostStateRef.current.biddingWar = bwState;
+    hostStateRef.current.cancelOut = coState;
+    hostStateRef.current.poisonPill = ppState;
 
     peerService.broadcast({
       type: 'ROOM_UPDATE',
@@ -257,7 +300,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         settings: updatedSettings,
         spectrumState: specState,
         cipherState: ciphState,
-        sketchState: skState
+        sketchState: skState,
+        biddingWarState: bwState,
+        cancelOutState: coState,
+        poisonPillState: ppState
       }
     });
   }, []);
@@ -928,22 +974,27 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         settings: RoomSettings;
         spectrumState: SpectrumGameState | null;
         cipherState: CipherGameState | null;
-  cipherChatMessages: Record<string, CipherChatMessage[]>;
-  cipherChatAsking: Record<string, boolean>;
-  sendCipherChat: (team: TeamId, kind: CipherChatKind, text: string) => void;
-  askCipherBots: (team: TeamId, kind: CipherChatKind) => void;
         sketchState?: SketchGameState | null;
+        biddingWarState?: BiddingWarGameState | null;
+        cancelOutState?: CancelOutGameState | null;
+        poisonPillState?: PoisonPillGameState | null;
       };
       hostStateRef.current.players = data.players;
       hostStateRef.current.settings = data.settings;
       hostStateRef.current.spectrum = data.spectrumState;
       hostStateRef.current.cipher = data.cipherState;
       hostStateRef.current.sketch = data.sketchState || null;
+      hostStateRef.current.biddingWar = data.biddingWarState || null;
+      hostStateRef.current.cancelOut = data.cancelOutState || null;
+      hostStateRef.current.poisonPill = data.poisonPillState || null;
       setPlayers(data.players);
       setRoomSettings(data.settings);
       setSpectrumState(data.spectrumState);
       setCipherState(data.cipherState);
       setSketchState(data.sketchState || null);
+      setBiddingWarState(data.biddingWarState || null);
+      setCancelOutState(data.cancelOutState || null);
+      setPoisonPillState(data.poisonPillState || null);
       return;
     }
 
@@ -956,11 +1007,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         settings: RoomSettings;
         spectrumState: SpectrumGameState | null;
         cipherState: CipherGameState | null;
-  cipherChatMessages: Record<string, CipherChatMessage[]>;
-  cipherChatAsking: Record<string, boolean>;
-  sendCipherChat: (team: TeamId, kind: CipherChatKind, text: string) => void;
-  askCipherBots: (team: TeamId, kind: CipherChatKind) => void;
         sketchState: SketchGameState | null;
+        biddingWarState?: BiddingWarGameState | null;
+        cancelOutState?: CancelOutGameState | null;
+        poisonPillState?: PoisonPillGameState | null;
       };
       if (handoffTimerRef.current) {
         clearTimeout(handoffTimerRef.current);
@@ -1066,6 +1116,12 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         handleCipherAskBotsOnHost(envelope.senderId, req.team, req.kind);
       } else if (type === 'SKETCH_ACTION') {
         processSketchActionOnHost(payload as SketchAction);
+      } else if (type === 'BIDDING_WAR_ACTION') {
+        processBiddingWarActionOnHost(payload as BiddingWarAction);
+      } else if (type === 'CANCEL_OUT_ACTION') {
+        processCancelOutActionOnHost(payload as CancelOutAction);
+      } else if (type === 'POISON_PILL_ACTION') {
+        processPoisonPillActionOnHost(payload as PoisonPillAction);
       } else if (type === 'ADD_BOT' && isAuthorizedController(envelope.senderId)) {
         const bot = payload as Player;
         if (bot.botType === 'local') {
@@ -1095,6 +1151,19 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const { playerId, team } = payload as { playerId: string; team: TeamId };
         const updated = hostStateRef.current.players.map((p) =>
           p.id === playerId ? { ...p, team } : p
+        );
+        setPlayers(updated);
+        hostBroadcastRoomUpdate(
+          updated,
+          hostStateRef.current.settings,
+          hostStateRef.current.spectrum,
+          hostStateRef.current.cipher,
+          hostStateRef.current.sketch
+        );
+      } else if (type === 'SET_BOT_PERSONALITY' && isAuthorizedController(envelope.senderId)) {
+        const { playerId, personality } = payload as { playerId: string; personality: StrategyBotPersonality };
+        const updated = hostStateRef.current.players.map((p) =>
+          p.id === playerId ? { ...p, botPersonality: personality } : p
         );
         setPlayers(updated);
         hostBroadcastRoomUpdate(
@@ -1137,36 +1206,260 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  // Bidding War Bot Coordinator on Host
+  useEffect(() => {
+    if (!isHost || !biddingWarState) return;
+    const { phase, activePlayerId, roundNumber } = biddingWarState;
+
+    if (phase === 'FIRST_BID' || phase === 'COUNTER_BID' || phase === 'WAR_BIDDING') {
+      const actor = players.find((p) => p.id === activePlayerId);
+      if (actor?.isBot) {
+        const t = setTimeout(() => {
+          const cur = hostStateRef.current.biddingWar;
+          if (!cur || cur.activePlayerId !== actor.id) return;
+          const act = pickBiddingWarBotAction(cur, actor.id);
+          if (act) dispatchBiddingWarAction(act);
+        }, 900);
+        return () => clearTimeout(t);
+      }
+    }
+    if (phase === 'ROUND_REVEAL' || phase === 'WAR_REVEAL') {
+      const t = setTimeout(() => {
+        const cur = hostStateRef.current.biddingWar;
+        if (cur && (cur.phase === 'ROUND_REVEAL' || cur.phase === 'WAR_REVEAL') && cur.roundNumber === roundNumber) {
+          dispatchBiddingWarAction({ type: 'NEXT_ROUND' });
+        }
+      }, 30000);
+      return () => clearTimeout(t);
+    }
+  }, [isHost, biddingWarState?.phase, biddingWarState?.roundNumber, biddingWarState?.activePlayerId, biddingWarState?.warCurrentBid]);
+
+  // Cancel-Out Bot Coordinator on Host
+  useEffect(() => {
+    if (!isHost || !cancelOutState) return;
+    let cancelled = false;
+    if (cancelOutState.phase === 'HINTING') {
+      const bots = players.filter(
+        (p) =>
+          p.isBot &&
+          cancelOutState.playerOrder.includes(p.id) &&
+          p.id !== cancelOutState.currentGuesserId &&
+          cancelOutState.submittedHints[p.id] === undefined
+      );
+      const timers = bots.map((bot, idx) =>
+        setTimeout(() => {
+          const cur = hostStateRef.current.cancelOut;
+          if (!cur || cur.phase !== 'HINTING' || cur.submittedHints[bot.id] !== undefined) return;
+          const bType: BotType = bot.botType || 'chaos';
+          const effectiveKey = bType === 'gemini' ? geminiApiKey : undefined;
+          const effectiveModel = bot.botModel || bot.botCreativeModel || geminiCreativeModel || geminiModel;
+          botService
+            .generateCancelOutHint(
+              bType,
+              cur.targetWord,
+              effectiveKey,
+              effectiveModel,
+              bot.systemPrompt,
+              bot.botThinkingLevel || geminiThinkingLevel
+            )
+            .then((res) => {
+              if (cancelled) return;
+              const latest = hostStateRef.current.cancelOut;
+              if (!latest || latest.phase !== 'HINTING' || latest.roundNumber !== cur.roundNumber) return;
+              if (latest.submittedHints[bot.id] !== undefined) return;
+              dispatchCancelOutAction({ type: 'SUBMIT_HINT', playerId: bot.id, hint: res.hint });
+            })
+            .catch(() => {
+              if (cancelled) return;
+              const latest = hostStateRef.current.cancelOut;
+              if (!latest || latest.phase !== 'HINTING' || latest.roundNumber !== cur.roundNumber) return;
+              if (latest.submittedHints[bot.id] !== undefined) return;
+              dispatchCancelOutAction({
+                type: 'SUBMIT_HINT',
+                playerId: bot.id,
+                hint: pickChaosCancelOutHint(latest.targetWord)
+              });
+            });
+        }, 700 + idx * 300)
+      );
+      return () => {
+        cancelled = true;
+        timers.forEach(clearTimeout);
+      };
+    }
+    if (cancelOutState.phase === 'GUESSING') {
+      const guesser = players.find((p) => p.id === cancelOutState.currentGuesserId);
+      if (guesser?.isBot) {
+        const t = setTimeout(() => {
+          const cur = hostStateRef.current.cancelOut;
+          if (!cur || cur.phase !== 'GUESSING') return;
+          // NEVER pass cancelled words to the guesser — only surviving hints & cancelled count!
+          const survivingHints = cur.evaluatedHints.filter((h) => !h.cancelled).map((h) => h.raw);
+          const cancelledCount = cur.evaluatedHints.filter((h) => h.cancelled).length;
+          const bType: BotType = guesser.botType || 'chaos';
+          const effectiveKey = bType === 'gemini' ? geminiApiKey : undefined;
+          const effectiveModel = guesser.botModel || geminiModel;
+          botService
+            .generateCancelOutGuess(
+              bType,
+              survivingHints,
+              cancelledCount,
+              CANCEL_OUT_WORDS,
+              effectiveKey,
+              effectiveModel,
+              guesser.systemPrompt,
+              guesser.botThinkingLevel || geminiThinkingLevel
+            )
+            .then((res) => {
+              if (cancelled) return;
+              const latest = hostStateRef.current.cancelOut;
+              if (!latest || latest.phase !== 'GUESSING' || latest.roundNumber !== cur.roundNumber) return;
+              dispatchCancelOutAction({
+                type: 'SUBMIT_GUESS',
+                playerId: guesser.id,
+                guess: res.guess
+              });
+            })
+            .catch(() => {
+              if (cancelled) return;
+              const latest = hostStateRef.current.cancelOut;
+              if (!latest || latest.phase !== 'GUESSING' || latest.roundNumber !== cur.roundNumber) return;
+              const fallback =
+                CANCEL_OUT_WORDS[Math.floor(Math.random() * CANCEL_OUT_WORDS.length)] || 'PASS';
+              dispatchCancelOutAction({
+                type: 'SUBMIT_GUESS',
+                playerId: guesser.id,
+                guess: fallback
+              });
+            });
+        }, 900);
+        return () => {
+          cancelled = true;
+          clearTimeout(t);
+        };
+      }
+    }
+  }, [isHost, cancelOutState?.phase, cancelOutState?.roundNumber, Object.keys(cancelOutState?.submittedHints || {}).join(',')]);
+
+  // Poison Pill Bot Coordinator on Host
+  useEffect(() => {
+    if (!isHost || !poisonPillState) return;
+    if (poisonPillState.phase === 'FIRST_PLACE') {
+      const bots = players.filter(
+        (p) => p.isBot && poisonPillState.playerStates[p.id] && !poisonPillState.playerStates[p.id].eliminated && poisonPillState.playerStates[p.id].stack.length === 0
+      );
+      const timers = bots.map((bot, idx) =>
+        setTimeout(() => {
+          const cur = hostStateRef.current.poisonPill;
+          if (!cur || cur.phase !== 'FIRST_PLACE') return;
+          const act = pickPoisonPillBotAction(cur, bot.id, bot.botPersonality || 'balanced');
+          if (act) dispatchPoisonPillAction(act);
+        }, 700 + idx * 250)
+      );
+      return () => timers.forEach(clearTimeout);
+    }
+    if (poisonPillState.phase === 'ACTION' || poisonPillState.phase === 'BIDDING' || poisonPillState.phase === 'FLIPPING') {
+      const actorId = poisonPillState.phase === 'FLIPPING' ? poisonPillState.highBidderId : poisonPillState.activePlayerId;
+      const actor = players.find((p) => p.id === actorId);
+      if (actor?.isBot) {
+        const t = setTimeout(() => {
+          const cur = hostStateRef.current.poisonPill;
+          if (!cur) return;
+          const act = pickPoisonPillBotAction(cur, actor.id, actor.botPersonality || 'balanced');
+          if (act) dispatchPoisonPillAction(act);
+        }, 900);
+        return () => clearTimeout(t);
+      }
+    }
+    if (poisonPillState.phase === 'ROUND_END') {
+      const t = setTimeout(() => {
+        const cur = hostStateRef.current.poisonPill;
+        if (cur && cur.phase === 'ROUND_END' && cur.roundNumber === poisonPillState.roundNumber) {
+          dispatchPoisonPillAction({ type: 'NEXT_ROUND' });
+        }
+      }, 30000);
+      return () => clearTimeout(t);
+    }
+  }, [
+    isHost,
+    poisonPillState?.phase,
+    poisonPillState?.roundNumber,
+    poisonPillState?.activePlayerId,
+    poisonPillState?.safeFlipped,
+    poisonPillState?.currentBid
+  ]);
+
   const startActiveGameOnHost = () => {
     const currentPlayers = hostStateRef.current.players;
     const currentSettings = hostStateRef.current.settings;
+    const { activeSeats } = partitionPlayersForGame(currentPlayers, currentSettings.gameId);
     if (currentSettings.gameId === 'spectrum') {
-      const initial = initSpectrumGameState(currentPlayers);
+      const initial = initSpectrumGameState(activeSeats);
       setSpectrumState(initial);
       setCipherState(null);
       setSketchState(null);
-      hostBroadcastRoomUpdate(currentPlayers, currentSettings, initial, null, null);
+      setBiddingWarState(null);
+      setCancelOutState(null);
+      setPoisonPillState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, initial, null, null, null, null, null);
     } else if (currentSettings.gameId === 'cipher') {
       cipherChatStoreRef.current = {};
       cipherChatRevealedRef.current = false;
       setCipherChatMessages({});
       const initial = initCipherGameState(
-        currentPlayers,
+        activeSeats,
         currentSettings.cipherConsensusMode || 'rotating'
       );
       setCipherState(initial);
       setSpectrumState(null);
       setSketchState(null);
-      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, initial, null);
+      setBiddingWarState(null);
+      setCancelOutState(null);
+      setPoisonPillState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, initial, null, null, null, null);
     } else if (currentSettings.gameId === 'sketch') {
       const initial = initSketchGameState(
-        currentPlayers,
+        activeSeats,
         currentSettings.sketchMode || 'pass_and_bluff'
       );
       setSketchState(initial);
       setSpectrumState(null);
       setCipherState(null);
-      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, initial);
+      setBiddingWarState(null);
+      setCancelOutState(null);
+      setPoisonPillState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, initial, null, null, null);
+    } else if (currentSettings.gameId === 'bidding_war') {
+      const personalities: Record<string, StrategyBotPersonality> = {};
+      activeSeats.forEach((p) => {
+        if (p.isBot) personalities[p.id] = p.botPersonality || (p.botType === 'chaos' ? 'chaos' : 'balanced');
+      });
+      const initial = initBiddingWarState(activeSeats, personalities);
+      setBiddingWarState(initial);
+      setSpectrumState(null);
+      setCipherState(null);
+      setSketchState(null);
+      setCancelOutState(null);
+      setPoisonPillState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, null, initial, null, null);
+    } else if (currentSettings.gameId === 'cancel_out') {
+      const initial = initCancelOutState(activeSeats, Math.max(4, activeSeats.length * 2));
+      setCancelOutState(initial);
+      setSpectrumState(null);
+      setCipherState(null);
+      setSketchState(null);
+      setBiddingWarState(null);
+      setPoisonPillState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, null, null, initial, null);
+    } else if (currentSettings.gameId === 'poison_pill') {
+      const initial = initPoisonPillState(activeSeats);
+      setPoisonPillState(initial);
+      setSpectrumState(null);
+      setCipherState(null);
+      setSketchState(null);
+      setBiddingWarState(null);
+      setCancelOutState(null);
+      hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, null, null, null, initial);
     }
   };
 
@@ -1528,7 +1821,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     systemPrompt?: string,
     name?: string,
     creativeModel?: string,
-    thinkingLevel?: ThinkingPreference
+    thinkingLevel?: ThinkingPreference,
+    botPersonality?: StrategyBotPersonality
   ) => {
     if (!canControlLobby) return;
     const ownerId = localPlayer?.id || peerService.getLocalPlayerId();
@@ -1554,6 +1848,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ready: true,
       isBot: true,
       botType: type,
+      botPersonality: botPersonality || (type === 'chaos' ? 'chaos' : 'balanced'),
       botModel: type === 'gemini' ? botModel : type === 'local' ? 'bge-small' : undefined,
       botCreativeModel: type === 'gemini' ? creativeModel || undefined : undefined,
       botThinkingLevel: type === 'gemini' ? thinkingLevel || undefined : undefined,
@@ -1607,6 +1902,24 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         senderId: peerService.getLocalPlayerId(),
         timestamp: Date.now(),
         payload: { playerId, team }
+      });
+    }
+  };
+
+  const setBotPersonality = (playerId: string, personality: StrategyBotPersonality) => {
+    if (!canControlLobby) return;
+    if (isHost) {
+      const updated = hostStateRef.current.players.map((p) =>
+        p.id === playerId ? { ...p, botPersonality: personality } : p
+      );
+      setPlayers(updated);
+      hostBroadcastRoomUpdate(updated, roomSettings, spectrumState, cipherState, sketchState);
+    } else {
+      peerService.sendToHost({
+        type: 'SET_BOT_PERSONALITY',
+        senderId: peerService.getLocalPlayerId(),
+        timestamp: Date.now(),
+        payload: { playerId, personality }
       });
     }
   };
@@ -1826,7 +2139,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setSpectrumState(null);
       setCipherState(null);
       setSketchState(null);
-      hostBroadcastRoomUpdate(players, roomSettings, null, null, null);
+      setBiddingWarState(null);
+      setCancelOutState(null);
+      setPoisonPillState(null);
+      hostBroadcastRoomUpdate(players, roomSettings, null, null, null, null, null, null);
     } else {
       peerService.sendToHost({
         type: 'RETURN_TO_LOBBY',
@@ -1835,6 +2151,48 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         payload: {}
       });
     }
+  };
+
+  const processBiddingWarActionOnHost = (action: BiddingWarAction) => {
+    const cur = hostStateRef.current.biddingWar;
+    if (!cur) return;
+    const next = reduceBiddingWarAction(cur, action, hostStateRef.current.players);
+    if (next === cur) return;
+    setBiddingWarState(next);
+    hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, null, null, next, null, null);
+  };
+
+  const processCancelOutActionOnHost = (action: CancelOutAction) => {
+    const cur = hostStateRef.current.cancelOut;
+    if (!cur) return;
+    const next = reduceCancelOutAction(cur, action, hostStateRef.current.players);
+    if (next === cur) return;
+    setCancelOutState(next);
+    hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, null, null, null, next, null);
+  };
+
+  const processPoisonPillActionOnHost = (action: PoisonPillAction) => {
+    const cur = hostStateRef.current.poisonPill;
+    if (!cur) return;
+    const next = reducePoisonPillAction(cur, action, hostStateRef.current.players);
+    if (next === cur) return;
+    setPoisonPillState(next);
+    hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, null, null, null, null, next);
+  };
+
+  const dispatchBiddingWarAction = (action: BiddingWarAction) => {
+    if (isHost) processBiddingWarActionOnHost(action);
+    else peerService.sendToHost({ type: 'BIDDING_WAR_ACTION', senderId: peerService.getLocalPlayerId(), timestamp: Date.now(), payload: action });
+  };
+
+  const dispatchCancelOutAction = (action: CancelOutAction) => {
+    if (isHost) processCancelOutActionOnHost(action);
+    else peerService.sendToHost({ type: 'CANCEL_OUT_ACTION', senderId: peerService.getLocalPlayerId(), timestamp: Date.now(), payload: action });
+  };
+
+  const dispatchPoisonPillAction = (action: PoisonPillAction) => {
+    if (isHost) processPoisonPillActionOnHost(action);
+    else peerService.sendToHost({ type: 'POISON_PILL_ACTION', senderId: peerService.getLocalPlayerId(), timestamp: Date.now(), payload: action });
   };
 
   const dispatchSpectrumAction = (action: SpectrumAction) => {
@@ -1925,6 +2283,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         sendCipherChat,
         askCipherBots,
         sketchState,
+        biddingWarState,
+        cancelOutState,
+        poisonPillState,
         geminiApiKey,
         setGeminiApiKey,
         geminiModel,
@@ -1936,6 +2297,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addBot,
         removeBot,
         setPlayerTeam,
+        setBotPersonality,
         passHostTo,
         createRoom,
         joinRoom,
@@ -1946,7 +2308,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         returnToLobby,
         dispatchSpectrumAction,
         dispatchCipherAction,
-        dispatchSketchAction
+        dispatchSketchAction,
+        dispatchBiddingWarAction,
+        dispatchCancelOutAction,
+        dispatchPoisonPillAction
       }}
     >
       {children}

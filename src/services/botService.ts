@@ -1,6 +1,7 @@
 import { BotType } from '../types/network';
 import { TeamKeywords } from '../types/cipher';
 import { formatDecisionsRationale } from '../games/cipher/cipherChat';
+import { CANCEL_OUT_WORDS, pickChaosCancelOutHint } from '../games/cancelOut/cancelOutLogic';
 import { localBotService } from './localBotService';
 import {
   BotTaskKind,
@@ -816,6 +817,129 @@ Respond with JSON in this schema:
     return {
       guess: getRandomDistinctDigits(),
       reasoning: 'Guess Goblin: intercepted on pure intuition.'
+    };
+  }
+
+  public async generateCancelOutHint(
+    botType: BotType,
+    targetWord: string,
+    apiKey?: string,
+    model: string = DEFAULT_GEMINI_MODEL,
+    systemPrompt?: string,
+    thinkingLevel: ThinkingPreference = 'auto'
+  ): Promise<{ hint: string; reasoning: string }> {
+    if (botType === 'local') {
+      try {
+        return await localBotService.generateCancelOutHint(targetWord);
+      } catch {
+        return {
+          hint: pickChaosCancelOutHint(targetWord),
+          reasoning: 'Guess Goblin: local AI unavailable, picked fallback hint.'
+        };
+      }
+    }
+
+    if (botType === 'gemini' && apiKey?.trim()) {
+      const prompt = `You are playing a cooperative 1-word hint party game ("Cancel-Out").
+Secret target word: "${targetWord}".
+Goal: Give ONE clever, specific single-word hint that helps your teammate guess "${targetWord}" WITHOUT duplicating what other teammates might write.
+Negative constraints:
+- Output MUST be exactly 1 word (no spaces, no hyphenated phrases).
+- Do NOT write "${targetWord}" or any plural/stem/variant of it.
+- Avoid the single most obvious dictionary synonym so you don't cancel out another player.
+Return JSON: { "hint": "WORD", "reasoning": "brief 1-line rationale" }`;
+
+      try {
+        const result = await this.callGeminiJson<{ hint?: string; reasoning?: string }>(
+          prompt,
+          apiKey,
+          model,
+          systemPrompt,
+          { thinkingLevel, taskKind: 'creative' }
+        );
+        const oneWord = String(result?.hint || '')
+          .trim()
+          .split(/\s+/)[0]
+          ?.replace(/[^a-zA-Z0-9'-]/g, '');
+        if (oneWord && oneWord.toLowerCase() !== targetWord.toLowerCase()) {
+          return {
+            hint: oneWord.toUpperCase(),
+            reasoning: typeof result?.reasoning === 'string' ? result.reasoning.trim() : 'Gemini sideways hint.'
+          };
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+
+    return {
+      hint: pickChaosCancelOutHint(targetWord),
+      reasoning: 'Guess Goblin: dropped a wild one-word hint.'
+    };
+  }
+
+  public async generateCancelOutGuess(
+    botType: BotType,
+    survivingHints: string[],
+    cancelledCount: number,
+    candidates: string[] = CANCEL_OUT_WORDS,
+    apiKey?: string,
+    model: string = DEFAULT_GEMINI_MODEL,
+    systemPrompt?: string,
+    thinkingLevel: ThinkingPreference = 'auto'
+  ): Promise<{ guess: string; reasoning: string }> {
+    const cleanHints = survivingHints.map((h) => h.trim()).filter(Boolean);
+
+    if (botType === 'local') {
+      try {
+        return await localBotService.generateCancelOutGuess(cleanHints, candidates);
+      } catch {
+        const pick = candidates[Math.floor(Math.random() * candidates.length)] || 'PASS';
+        return {
+          guess: pick,
+          reasoning: 'Guess Goblin: local AI unavailable, took a blind shot.'
+        };
+      }
+    }
+
+    if (botType === 'gemini' && apiKey?.trim()) {
+      const hintLine =
+        cleanHints.length > 0
+          ? `Surviving hints: ${cleanHints.map((h) => `"${h}"`).join(', ')}.`
+          : 'ALL hints were cancelled! You must make a blind guess from the candidate pool.';
+      const prompt = `You are the guesser in a cooperative 1-word hint party game ("Cancel-Out").
+${hintLine}
+Cancelled duplicate/invalid hints count: ${cancelledCount} (you do NOT know what they said).
+Candidate words (pick the best single word): ${candidates.join(', ')}.
+Return JSON: { "guess": "WORD", "reasoning": "brief 1-line rationale" }`;
+
+      try {
+        const result = await this.callGeminiJson<{ guess?: string; reasoning?: string }>(
+          prompt,
+          apiKey,
+          model,
+          systemPrompt,
+          { thinkingLevel, taskKind: 'fast' }
+        );
+        const rawGuess = String(result?.guess || '').trim().split(/\s+/)[0] || '';
+        if (rawGuess) {
+          return {
+            guess: rawGuess.toUpperCase(),
+            reasoning: typeof result?.reasoning === 'string' ? result.reasoning.trim() : 'Gemini deduction.'
+          };
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+
+    const pick = candidates[Math.floor(Math.random() * candidates.length)] || 'PASS';
+    return {
+      guess: pick,
+      reasoning:
+        cleanHints.length === 0
+          ? 'Guess Goblin: all hints got crossed out — pure blind guess!'
+          : 'Guess Goblin: guessed from pure vibes.'
     };
   }
 

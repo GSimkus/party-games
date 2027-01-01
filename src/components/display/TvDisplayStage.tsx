@@ -5,8 +5,12 @@ import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
 import { SketchCanvas } from '../../games/sketch/SketchCanvas';
+import { BiddingWarGame } from '../../games/biddingWar/BiddingWarGame';
+import { CancelOutGame } from '../../games/cancelOut/CancelOutGame';
+import { PoisonPillGame } from '../../games/poisonPill/PoisonPillGame';
 import { getCurrentStepKind, getLastDrawingEntry } from '../../games/sketch/sketchLogic';
 import { BRAND } from '../../config/brand';
+import { GAME_META, STRATEGY_PERSONALITIES, getLaunchIssue, partitionPlayersForGame } from '../../config/games';
 import { audio, MusicScene } from '../../utils/audioService';
 import { BotSettingsModal } from '../modals/BotSettingsModal';
 import { AddBotModal } from '../modals/AddBotModal';
@@ -26,6 +30,9 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     spectrumState,
     cipherState,
     sketchState,
+    biddingWarState,
+    cancelOutState,
+    poisonPillState,
     geminiApiKey,
     setGeminiApiKey,
     geminiModel,
@@ -57,6 +64,12 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     ? 'cipher'
     : sketchState
     ? 'sketch'
+    : biddingWarState
+    ? 'bidding_war'
+    : cancelOutState
+    ? 'cancel_out'
+    : poisonPillState
+    ? 'poison_pill'
     : 'lobby';
 
   // Only re-trigger when scene string changes so phone clicks/dial drags NEVER restart TV music!
@@ -95,9 +108,12 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   }, [roomCode]);
 
   const activePlayers = players.filter((p) => (p.role === 'player' || p.isBot) && (p.connected || p.isBot));
-  const hasActiveGame = !!(spectrumState || cipherState || sketchState);
+  const hasActiveGame = !!(spectrumState || cipherState || sketchState || biddingWarState || cancelOutState || poisonPillState);
   const isCipher = hasActiveGame && roomSettings.gameId === 'cipher';
   const isSketch = hasActiveGame && roomSettings.gameId === 'sketch';
+  const isBiddingWar = hasActiveGame && !!biddingWarState;
+  const isCancelOut = hasActiveGame && !!cancelOutState;
+  const isPoisonPill = hasActiveGame && !!poisonPillState;
 
   const surfaceClass = !hasActiveGame
     ? 'tex-hub text-[#faf6ec]'
@@ -107,19 +123,36 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
       : 'tex-paper cipher-theme'
     : isSketch
     ? 'tex-sketch text-[#1f2022]'
+    : isBiddingWar
+    ? 'tex-bidding-war text-[#efe6cf]'
+    : isCancelOut
+    ? 'tex-cancel-out text-[#fef3c7]'
+    : isPoisonPill
+    ? 'tex-poison-pill text-[#1c2426]'
     : 'tex-felt text-[#f6efe1]';
 
   const railBg = isCipher ? 'c-card' : 'card-rail';
 
   // ==================== TV LOBBY STAGE (Huge QR + Honest Waiting Status) ====================
   if (!hasActiveGame) {
-    const readyCount = activePlayers.filter((p) => p.isBot || !!p.ready).length;
+    const { activeSeats, overflowSpectators } = partitionPlayersForGame(activePlayers, roomSettings.gameId);
+    const leadControllerId =
+      activePlayers.find((p) => p.isHost && !p.isBot)?.id ||
+      activePlayers.find((p) => !p.isBot)?.id ||
+      null;
+    const isPlayerReadyForStart = (p: typeof activePlayers[number]) =>
+      p.isBot || !!p.ready || p.id === leadControllerId;
+    const readyCount = activeSeats.filter(isPlayerReadyForStart).length;
+    const launchIssue = getLaunchIssue(players, roomSettings.gameId);
+    const botKind = GAME_META[roomSettings.gameId].botKind;
     const statusLine =
       activePlayers.length === 0
         ? 'Scan the QR code with your phone to join the table'
-        : readyCount < activePlayers.length
-        ? `${readyCount} / ${activePlayers.length} players ready — tap Ready Up on your phone`
-        : 'All players ready — waiting for host or first player to launch';
+        : readyCount < activeSeats.length
+        ? `${readyCount} / ${activeSeats.length} seated players ready — tap Ready Up on your phone`
+        : launchIssue?.blocking
+        ? launchIssue.message
+        : `Ready to launch ${GAME_META[roomSettings.gameId].name}`;
 
     return (
       <div className="min-h-screen tex-hub text-[#faf6ec] flex flex-col justify-between p-6 md:p-10 select-none">
@@ -183,9 +216,10 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               <p className="font-mono text-sm text-[#4e4a41] max-w-sm mt-1">
                 {statusLine}
               </p>
-              {activePlayers.length > 0 && (
+              {activeSeats.length > 0 && (
                 <span className="stamp-badge text-xs bg-[#ede5d4] border-2 border-[#1f2022] text-[#1f2022] px-3 py-1 mt-1">
-                  {readyCount}/{activePlayers.length} Ready
+                  {readyCount}/{activeSeats.length} Ready
+                  {overflowSpectators.length > 0 ? ` • ${overflowSpectators.length} Spectating` : ''}
                 </span>
               )}
             </div>
@@ -194,7 +228,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
           {/* Live Player Roster */}
           <div className="flex flex-wrap justify-center gap-3 max-w-4xl">
             {activePlayers.map((p) => {
-              const ready = p.isBot || !!p.ready;
+              const ready = isPlayerReadyForStart(p);
               return (
                 <div
                   key={p.id}
@@ -232,69 +266,117 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
 
           {/* TV / PC Host Bot & Launch Controls (enables all-bot games & PC-hosted local bots) */}
           {isHost && (
-            <div className="card-print bg-[#faf6ec] px-4 py-3 flex flex-wrap items-center justify-center gap-2.5 max-w-4xl">
-              <button
-                type="button"
-                onClick={() => addBot('chaos')}
-                className="btn-stamp bg-[#fceae7] text-[#8d2416] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
-                title="Add Chaos Bot (Guess Goblin)"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <Dices className="w-3.5 h-3.5" />
-                <span>Chaos</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => addBot('local')}
-                className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
-                title="Add Free On-Device Local AI Bot (bge-small)"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <Cpu className="w-3.5 h-3.5" />
-                <span>Local AI</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => (geminiApiKey ? setShowAddBotModal(true) : setShowBotModal(true))}
-                className="btn-stamp bg-[#e5f0f2] text-[#1f3b45] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
-                title="Add Gemini Bot"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <Bot className="w-3.5 h-3.5" />
-                <span>AI Bot</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowBotModal(true)}
-                className="btn-stamp bg-[#ede5d4] text-[#1f2022] p-1.5"
-                title="AI & Bot Settings"
-                aria-label="AI and Bot Settings"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
+            <div className="flex flex-col items-center gap-2 max-w-4xl">
+              <div className="card-print bg-[#faf6ec] px-4 py-3 flex flex-wrap items-center justify-center gap-2.5">
+                {botKind === 'strategy' ? (
+                  STRATEGY_PERSONALITIES.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() =>
+                        addBot(
+                          sp.id === 'chaos' ? 'chaos' : 'local',
+                          undefined,
+                          undefined,
+                          undefined,
+                          undefined,
+                          undefined,
+                          undefined,
+                          sp.id
+                        )
+                      }
+                      className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
+                      title={sp.blurb}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{sp.label}</span>
+                    </button>
+                  ))
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => addBot('chaos')}
+                      className="btn-stamp bg-[#fceae7] text-[#8d2416] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
+                      title="Add Chaos Bot (Guess Goblin)"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <Dices className="w-3.5 h-3.5" />
+                      <span>Chaos</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addBot('local')}
+                      className="btn-stamp bg-[#e8f2ee] text-[#1f4d43] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
+                      title="Add Free On-Device Local AI Bot (bge-small)"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <Cpu className="w-3.5 h-3.5" />
+                      <span>Local AI</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (geminiApiKey ? setShowAddBotModal(true) : setShowBotModal(true))}
+                      className="btn-stamp bg-[#e5f0f2] text-[#1f3b45] px-2.5 py-1.5 text-xs font-mono inline-flex items-center gap-1"
+                      title="Add Gemini Bot"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <Bot className="w-3.5 h-3.5" />
+                      <span>AI Bot</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowBotModal(true)}
+                      className="btn-stamp bg-[#ede5d4] text-[#1f2022] p-1.5"
+                      title="AI & Bot Settings"
+                      aria-label="AI and Bot Settings"
+                    >
+                      <Settings className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
 
-              <span className="h-5 border-l border-dashed border-[#b8ae99] mx-0.5 hidden sm:inline" />
+                <span className="h-5 border-l border-dashed border-[#b8ae99] mx-0.5 hidden sm:inline" />
 
-              <select
-                value={roomSettings.gameId}
-                onChange={(e) => updateSettings({ gameId: e.target.value as GameId })}
-                className="input-print px-2.5 py-1.5 font-mono text-xs font-bold"
-                aria-label="Select game"
-              >
-                <option value="spectrum">Spectrum</option>
-                <option value="cipher">Cipher</option>
-                <option value="sketch">Pass the Picture</option>
-              </select>
+                <select
+                  value={roomSettings.gameId}
+                  onChange={(e) => updateSettings({ gameId: e.target.value as GameId })}
+                  className="input-print px-2.5 py-1.5 font-mono text-xs font-bold"
+                  aria-label="Select game"
+                >
+                  <option value="spectrum">Spectrum</option>
+                  <option value="cipher">Cipher</option>
+                  <option value="sketch">Pass the Picture</option>
+                  <option value="bidding_war">Bidding War</option>
+                  <option value="cancel_out">Cancel-Out</option>
+                  <option value="poison_pill">Poison Pill</option>
+                </select>
 
-              <button
-                type="button"
-                onClick={startActiveGame}
-                disabled={activePlayers.length === 0 || readyCount < activePlayers.length}
-                className="btn-stamp bg-[#d9a441] text-[#1f2022] px-4 py-1.5 text-sm inline-flex items-center gap-1.5"
-              >
-                <Play className="w-3.5 h-3.5" />
-                <span>Start</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={startActiveGame}
+                  disabled={
+                    activeSeats.length === 0 ||
+                    readyCount < activeSeats.length ||
+                    !!launchIssue?.blocking
+                  }
+                  className="btn-stamp bg-[#d9a441] text-[#1f2022] px-4 py-1.5 text-sm inline-flex items-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Start {GAME_META[roomSettings.gameId].name}</span>
+                </button>
+              </div>
+              {launchIssue && (
+                <p
+                  className={`font-mono text-xs font-bold px-3 py-1 rounded border-2 ${
+                    launchIssue.blocking
+                      ? 'bg-[#fceae7] border-[#8d2416] text-[#8d2416]'
+                      : 'bg-[#fef3c7] border-[#92400e] text-[#78350f]'
+                  }`}
+                >
+                  {launchIssue.message}
+                </p>
+              )}
             </div>
           )}
         </main>
@@ -499,6 +581,11 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
             )}
           </div>
         )}
+
+        {/* New Games TV Stage */}
+        {biddingWarState && <BiddingWarGame />}
+        {cancelOutState && <CancelOutGame />}
+        {poisonPillState && <PoisonPillGame />}
 
         {/* Cipher TV Stage */}
         {roomSettings.gameId === 'cipher' && (

@@ -1,7 +1,7 @@
 import { SketchMode } from './sketch';
 import { ThinkingPreference } from '../services/geminiPresets';
 
-export type GameId = 'spectrum' | 'cipher' | 'sketch';
+export type GameId = 'spectrum' | 'cipher' | 'sketch' | 'bidding_war' | 'cancel_out' | 'poison_pill';
 
 export type CipherConsensusMode = 'rotating' | 'voting';
 
@@ -10,6 +10,8 @@ export type PlayerRole = 'player' | 'spectator_tv';
 export type TeamId = 'white' | 'black';
 
 export type BotType = 'gemini' | 'chaos' | 'local';
+
+export type StrategyBotPersonality = 'balanced' | 'aggressive' | 'conservative' | 'chaos';
 
 export interface Player {
   id: string; // Peer ID
@@ -24,6 +26,7 @@ export interface Player {
   ping?: number;
   isBot?: boolean;
   botType?: BotType;
+  botPersonality?: StrategyBotPersonality;
   botModel?: string;
   botCreativeModel?: string;
   botThinkingLevel?: ThinkingPreference;

@@ -6,7 +6,8 @@ A lightweight tracker for parked features and future experiments.
 - **Local Vision Guessing (`Xenova/clip-vit-base-patch32`, `q8`):** Deferred — ~150–170 MB lazy download, 250–400 MB RAM, weaker on rough finger doodles and zany/narrative prompts than Gemini 4 Vision. Revisit only as an opt-in desktop-host experiment.
 - **Other AI Lab BYOK Adapters (OpenAI / Anthropic / OpenRouter):** Deferred — keep BYOK focused on Gemini 4 + free Local AI (`bge-small`) + Guess Goblin until requested.
 - **Server-Side AI Credit Proxy / Accounts / Payments:** Deferred — only needed if launching publicly as a monetized service. Requires server-side key management, rate limits, billing, and Google Gemini API ToS review.
-- **Cipher Single Rotating Guesser + Secret Same-Team Chat Thread:** Deferred — replace multi-guesser majority vote for decryption with a single designated guesser rotating per turn, paired with a private same-team text chat thread used during both **Interception** and **Decryption** so teammates can discuss secretly. On-team bots can also post their suggested guess + rationale into the thread, while the designated human guesser makes the final entry.
+- **Cipher Single Rotating Guesser + Secret Same-Team Chat Thread:** *(Implemented in `81bcf85` — kept here for reference until playtested.)*
+- **Cross-Game Reactions, Emojis & Heckles:** Deferred — let both players and bots send quick emojis, short heckles, or reaction stamps to the Spectator Display / active game screen across all games (keeping Bidding War / Cancel-Out / Poison Pill core gameplay zero-table-talk).
 
 ## Future Ideas (V2)
 - **Standalone `Doodle-Lie` 4th Lobby Box:** Break out `doodle_lie` quick-play mode onto its own lobby card sharing the same `sketchLogic` engine.
