@@ -107,8 +107,9 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
   const isStrategyGame = meta.botKind === 'strategy';
   const usesTeams = meta.usesTeams;
 
-  const { activeSeats, overflowSpectators } = partitionPlayersForGame(players, gameId);
+  const { activeSeats, overflowSpectators, tvDisplays } = partitionPlayersForGame(players, gameId);
   const overflowIds = new Set(overflowSpectators.map((p) => p.id));
+  const rosterPlayers = players.filter((p) => p.role !== 'spectator_tv' || p.isBot);
 
   const playablePlayers = activeSeats;
   const leadControllerId =
@@ -169,9 +170,17 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
               </p>
             </div>
           </div>
-          <span className="font-mono text-[10px] uppercase tracking-widest opacity-80">
-            {canControlLobby ? (isHost ? 'Host Setup' : 'Room Leader Setup') : 'Waiting for Host'}
-          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            {tvDisplays.length > 0 && (
+              <span className="stamp-badge text-[10px] px-2 py-0.5 border-[1.5px] border-current inline-flex items-center gap-1 opacity-90">
+                <Tv className="w-3 h-3" />
+                <span>Display Connected</span>
+              </span>
+            )}
+            <span className="font-mono text-[10px] uppercase tracking-widest opacity-80">
+              {canControlLobby ? (isHost ? 'Host Setup' : 'Room Leader Setup') : 'Waiting for Host'}
+            </span>
+          </div>
         </div>
 
         <div className="p-4 md:p-5 flex flex-col gap-4">
@@ -382,9 +391,9 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
               </div>
             )}
 
-          {/* Player & Bot Roster */}
+          {/* Player & Bot Roster (Spectator Displays are NOT players and are excluded) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
-            {players.map((p) => {
+            {rosterPlayers.map((p) => {
               const isMe = p.id === localPlayer?.id;
               return (
                 <div

@@ -65,8 +65,8 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   const [showBotModal, setShowBotModal] = useState<boolean>(false);
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
   const [showQrExpanded, setShowQrExpanded] = useState<boolean>(false);
-  const [lobbyStage, setLobbyStage] = useState<'pick' | 'setup'>('pick');
   const [localBotState, setLocalBotState] = useState<LocalBotState>(() => localBotService.getState());
+  const lobbyStage: 'pick' | 'setup' = roomSettings.lobbyStage || 'pick';
   const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
   // In display mode, the TV owns background music (starts on first user gesture if autoplay is blocked)
   const [musicOn, setMusicOn] = useState<boolean>(true);
@@ -87,6 +87,8 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     ? 'cancel_out'
     : poisonPillState
     ? 'poison_pill'
+    : lobbyStage === 'setup'
+    ? (roomSettings.gameId as MusicScene)
     : 'lobby';
 
   // Only re-trigger when scene string changes so phone clicks/dial drags NEVER restart TV music!
@@ -153,8 +155,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   // ==================== TV LOBBY STAGE (Unified 2-Stage Flow + Prominent QR) ====================
   if (!hasActiveGame) {
     const handleSelectGame = (gameId: GameId) => {
-      updateSettings({ gameId });
-      setLobbyStage('setup');
+      updateSettings({ gameId, lobbyStage: 'setup' });
     };
 
     return (
@@ -277,7 +278,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               canControlLobby={isHost || canControlLobby}
               geminiApiKey={geminiApiKey}
               localBotState={localBotState}
-              onChangeGame={() => setLobbyStage('pick')}
+              onChangeGame={() => updateSettings({ lobbyStage: 'pick' })}
               onUpdateSettings={updateSettings}
               onAddBot={addBot}
               onRestoreSavedBots={restoreSavedStrategyBots}

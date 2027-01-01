@@ -22,6 +22,7 @@ const GameRouter: React.FC = () => {
     roomCode,
     localPlayer,
     players,
+    roomSettings,
     spectrumState,
     cipherState,
     sketchState,
@@ -59,6 +60,8 @@ const GameRouter: React.FC = () => {
     ? 'cancel_out'
     : poisonPillState
     ? 'poison_pill'
+    : roomSettings.lobbyStage === 'setup'
+    ? (roomSettings.gameId as MusicScene)
     : 'lobby';
 
   // Switch procedural music scene ONLY when the scene string actually changes (never on dial drags / clicks!)
@@ -250,18 +253,76 @@ export const App: React.FC = () => {
 
 const GameRouterWithFeedback: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [updateCommit, setUpdateCommit] = useState<string | null>(null);
+
+  // Check if a newer deployed build is live (version.json emitted by Vite build)
+  useEffect(() => {
+    if (APP_PROTOCOL.commit === 'dev') return;
+    let active = true;
+    const checkVersion = async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        if (!res.ok) return;
+        const data = (await res.json()) as { version?: string; commit?: string };
+        if (!active) return;
+        if (data?.commit && data.commit !== 'dev' && data.commit !== APP_PROTOCOL.commit) {
+          setUpdateCommit(data.commit);
+        }
+      } catch {
+        clearTimeout(timeoutId);
+      }
+    };
+    checkVersion();
+    const interval = setInterval(checkVersion, 5 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkVersion();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   return (
     <>
       <GameRouter />
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="fixed bottom-3 right-3 z-40 px-2.5 py-1.5 rounded-full bg-[#2d1f3c]/90 text-[#faf6ec] border-[1.5px] border-[#faf6ec]/60 shadow-[2px_2px_0_#1f2022] font-mono text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 hover:bg-[#3e2b52] transition opacity-80 hover:opacity-100"
-        title="Report a bug or send feedback"
-      >
-        <Bug className="w-3.5 h-3.5 text-[#e8b44c]" />
-        <span>Feedback</span>
-      </button>
+      <div className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-1.5">
+        {updateCommit ? (
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="font-mono text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full bg-[#d9a441] text-[#1f2022] border border-[#1f2022] shadow-[2px_2px_0_#10110f] hover:scale-105 transition"
+            title={`New build ${updateCommit} is live — click to reload`}
+            aria-label="Update available — reload to get latest version"
+          >
+            v{APP_PROTOCOL.version} &middot; {APP_PROTOCOL.commit} &bull; Update available
+          </button>
+        ) : (
+          <span
+            className="font-mono text-[9px] font-semibold tracking-widest px-2 py-0.5 rounded-full bg-[#2d1f3c]/65 text-[#e6dcf0]/85 border border-[#faf6ec]/25 select-none pointer-events-none"
+            aria-label="App version"
+          >
+            v{APP_PROTOCOL.version} &middot; {APP_PROTOCOL.commit}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="px-2.5 py-1.5 rounded-full bg-[#2d1f3c]/90 text-[#faf6ec] border-[1.5px] border-[#faf6ec]/60 shadow-[2px_2px_0_#1f2022] font-mono text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 hover:bg-[#3e2b52] transition opacity-80 hover:opacity-100"
+          title="Report a bug or send feedback"
+        >
+          <Bug className="w-3.5 h-3.5 text-[#e8b44c]" />
+          <span>Feedback</span>
+        </button>
+      </div>
       <FeedbackModal isOpen={open} onClose={() => setOpen(false)} />
     </>
   );

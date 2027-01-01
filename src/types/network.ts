@@ -47,6 +47,7 @@ export interface RoomSettings {
   cipherConsensusMode?: CipherConsensusMode; // Cipher: rotating (default) | voting
   cancelOutRounds?: number; // Cancel-Out: undefined = auto (max(4, players * 2))
   biddingWarAnimateFlips?: boolean; // Bidding War: default true
+  lobbyStage?: 'pick' | 'setup'; // Syncs Display & Player Lobby between Stage 1 (game picker) and Stage 2 (setup)
 }
 
 export interface NetworkEnvelope<T = unknown> {

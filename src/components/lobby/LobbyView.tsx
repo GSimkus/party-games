@@ -73,47 +73,10 @@ export const LobbyView: React.FC = () => {
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [showBotModal, setShowBotModal] = useState<boolean>(false);
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
-  const [lobbyStage, setLobbyStage] = useState<'pick' | 'setup'>('pick');
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [localBotState, setLocalBotState] = useState<LocalBotState>(() => localBotService.getState());
-  const [updateCommit, setUpdateCommit] = useState<string | null>(null);
-
-  // Check if a newer deployed build is live (version.json emitted by Vite build)
-  useEffect(() => {
-    if (APP_PROTOCOL.commit === 'dev') return;
-    let active = true;
-    const checkVersion = async () => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-      try {
-        const res = await fetch(`./version.json?t=${Date.now()}`, {
-          cache: 'no-store',
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-        if (!res.ok) return;
-        const data = (await res.json()) as { version?: string; commit?: string };
-        if (!active) return;
-        if (data?.commit && data.commit !== 'dev' && data.commit !== APP_PROTOCOL.commit) {
-          setUpdateCommit(data.commit);
-        }
-      } catch {
-        clearTimeout(timeoutId);
-      }
-    };
-    checkVersion();
-    const interval = setInterval(checkVersion, 5 * 60 * 1000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') checkVersion();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      active = false;
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, []);
+  const lobbyStage: 'pick' | 'setup' = roomSettings.lobbyStage || 'pick';
 
   useEffect(() => {
     return localBotService.subscribe(setLocalBotState);
@@ -205,24 +168,6 @@ export const LobbyView: React.FC = () => {
   if (status !== 'connected' && !roomCode) {
     return (
       <div className="min-h-screen tex-hub flex flex-col items-center justify-center p-4 relative">
-        {updateCommit ? (
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="fixed top-3 right-4 font-mono text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full bg-[#d9a441] text-[#1f2022] border border-[#1f2022] shadow-[2px_2px_0_#10110f] hover:scale-105 transition z-30"
-            title={`New build ${updateCommit} is live — click to reload`}
-            aria-label="Update available — reload to get latest version"
-          >
-            v{APP_PROTOCOL.version} &middot; {APP_PROTOCOL.commit} &bull; Update available
-          </button>
-        ) : (
-          <span
-            className="fixed top-3 right-4 font-mono text-[10px] font-semibold tracking-widest text-[#e6dcf0]/45 select-none pointer-events-none"
-            aria-label="App version"
-          >
-            v{APP_PROTOCOL.version} &middot; {APP_PROTOCOL.commit}
-          </span>
-        )}
         <div className="w-full max-w-md relative">
           {/* Index tab above card */}
           <div className="inline-flex items-center gap-2 bg-[#e3d8c1] text-[#1f2022] border-2 border-[#1f2022] border-b-0 rounded-t-md px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-widest ml-4 relative z-10 -mb-[2px]">
@@ -327,8 +272,7 @@ export const LobbyView: React.FC = () => {
   const isMyReady = !!localPlayer?.ready;
 
   const handleSelectGame = (gameId: GameId) => {
-    updateSettings({ gameId });
-    setLobbyStage('setup');
+    updateSettings({ gameId, lobbyStage: 'setup' });
   };
 
   return (
@@ -492,7 +436,7 @@ export const LobbyView: React.FC = () => {
             canControlLobby={canControlLobby}
             geminiApiKey={geminiApiKey}
             localBotState={localBotState}
-            onChangeGame={() => setLobbyStage('pick')}
+            onChangeGame={() => updateSettings({ lobbyStage: 'pick' })}
             onUpdateSettings={updateSettings}
             onAddBot={addBot}
             onRestoreSavedBots={restoreSavedStrategyBots}

@@ -1091,9 +1091,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         let updated: Player[];
         if (exists) {
-          updated = currentPlayers.map(p => p.id === player.id ? { ...player, connected: true, isHost: false } : p);
+          updated = currentPlayers.map(p => p.id === player.id ? { ...player, role: player.role || 'player', connected: true, isHost: false } : p);
         } else {
-          updated = [...currentPlayers, { ...player, connected: true, isHost: false }];
+          updated = [...currentPlayers, { ...player, role: player.role || 'player', connected: true, isHost: false }];
         }
 
         setPlayers(updated);
@@ -2195,6 +2195,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const hostPeerId = await peerService.createRoom(code, profile);
     fullHostPlayer.id = hostPeerId;
 
+    hostStateRef.current.settings = finalSettings;
+    hostStateRef.current.players = [fullHostPlayer];
     setIsHost(true);
     setRoomCode(code.toUpperCase());
     setLocalPlayer(fullHostPlayer);
