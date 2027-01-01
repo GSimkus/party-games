@@ -172,7 +172,7 @@ export const LobbyView: React.FC = () => {
           className="fixed top-3 right-4 font-mono text-[10px] font-semibold tracking-widest text-[#e6dcf0]/45 select-none pointer-events-none"
           aria-label="App version"
         >
-          v{APP_PROTOCOL.version}
+          v{APP_PROTOCOL.version} &middot; {APP_PROTOCOL.commit}
         </span>
         <div className="w-full max-w-md relative">
           {/* Index tab above card */}
