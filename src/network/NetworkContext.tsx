@@ -37,6 +37,7 @@ import { ThinkingPreference } from '../services/geminiPresets';
 import { localBotService } from '../services/localBotService';
 import { sketchBotService } from '../services/sketchBotService';
 import { APP_PROTOCOL } from '../config/brand';
+import { recordDebugLog } from '../utils/debugLog';
 import { downgradeOrphanedBots, getCanControlLobby, pickNextHostId } from './handoffLogic';
 
 interface NetworkContextValue {
@@ -444,6 +445,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             }
           } catch (err) {
             console.warn('[CipherBot] encrypt failed, using chaos fallback', err);
+            recordDebugLog('cipher-bot', 'encrypt failed, chaos fallback', { team: targetTeam, err: String(err) }, 'warn');
           }
 
           const postCheck = hostStateRef.current.cipher;
@@ -513,6 +515,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             );
           } catch (err) {
             console.warn('[CipherBot] intercept failed, using random fallback', err);
+            recordDebugLog('cipher-bot', 'intercept failed, random fallback', { team: targetTeam, err: String(err) }, 'warn');
           }
 
           const postCheck = hostStateRef.current.cipher;
@@ -582,6 +585,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
             );
           } catch (err) {
             console.warn('[CipherBot] decrypt failed, using random fallback', err);
+            recordDebugLog('cipher-bot', 'decrypt failed, random fallback', { team: targetTeam, err: String(err) }, 'warn');
           }
 
           const postCheck = hostStateRef.current.cipher;
@@ -1477,6 +1481,11 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     const next = reduceCipherAction(current, action, hostStateRef.current.players);
     if (next === current) return;
+    recordDebugLog('cipher', `action:${action.type}`, {
+      round: next.roundNumber,
+      phase: next.phase,
+      consensusMode: next.consensusMode
+    });
     setCipherState(next);
     hostBroadcastRoomUpdate(hostStateRef.current.players, hostStateRef.current.settings, null, next);
 

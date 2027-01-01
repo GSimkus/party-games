@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, LogOut, Music, Radio, Gauge, Pencil, SunMedium, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Bug, LogOut, Music, Radio, Gauge, Pencil, SunMedium, Volume2, VolumeX } from 'lucide-react';
 import { NetworkProvider, useNetwork } from './network/NetworkContext';
 import { LobbyView } from './components/lobby/LobbyView';
 import { TvDisplayStage } from './components/display/TvDisplayStage';
+import { FeedbackModal } from './components/modals/FeedbackModal';
 import { SpectrumGame } from './games/spectrum/SpectrumGame';
 import { CipherGame } from './games/cipher/CipherGame';
 import { SketchGame } from './games/sketch/SketchGame';
 import { useWakeLock } from './utils/useWakeLock';
 import { audio, MusicScene } from './utils/audioService';
+import { installGlobalErrorHooks } from './utils/debugLog';
 import { APP_PROTOCOL, BRAND } from './config/brand';
 
 export type CipherTheme = 'manila' | 'dark';
@@ -32,9 +34,10 @@ const GameRouter: React.FC = () => {
   const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
   const [musicOn, setMusicOn] = useState<boolean>(() => audio.isMusicEnabled());
 
-  // Keep browser tab title synced with the centralized brand config
+  // Keep browser tab title synced with the centralized brand config & capture unhandled errors
   useEffect(() => {
     document.title = BRAND.pageTitle;
+    installGlobalErrorHooks();
   }, []);
 
   const hasTvDisplay = players.some((p) => p.role === 'spectator_tv' && p.connected);
@@ -209,8 +212,27 @@ const GameRouter: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <NetworkProvider>
-      <GameRouter />
+      <GameRouterWithFeedback />
     </NetworkProvider>
+  );
+};
+
+const GameRouterWithFeedback: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <GameRouter />
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="fixed bottom-3 right-3 z-40 px-2.5 py-1.5 rounded-full bg-[#2d1f3c]/90 text-[#faf6ec] border-[1.5px] border-[#faf6ec]/60 shadow-[2px_2px_0_#1f2022] font-mono text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 hover:bg-[#3e2b52] transition opacity-80 hover:opacity-100"
+        title="Report a bug or send feedback"
+      >
+        <Bug className="w-3.5 h-3.5 text-[#e8b44c]" />
+        <span>Feedback</span>
+      </button>
+      <FeedbackModal isOpen={open} onClose={() => setOpen(false)} />
+    </>
   );
 };
 
