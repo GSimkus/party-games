@@ -204,6 +204,24 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
             >
               {sfxOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
+            {!isHost && (
+              <button
+                type="button"
+                onClick={() =>
+                  updateLocalPlayer({
+                    role: 'player',
+                    name: 'Player',
+                    avatar: '🧠',
+                    ready: false
+                  })
+                }
+                className="btn-stamp bg-[#ede5d4] text-[#1f2022] px-3 py-2 text-xs font-mono inline-flex items-center gap-1.5"
+                title="Switch back to player mode"
+              >
+                <Gamepad2 className="w-4 h-4" />
+                <span className="hidden sm:inline">Play</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={disconnect}

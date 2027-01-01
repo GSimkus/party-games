@@ -46,6 +46,7 @@ export interface RoomSettings {
   sketchMode?: SketchMode; // Sketch: pass_and_bluff | pass_the_picture | doodle_lie
   cipherConsensusMode?: CipherConsensusMode; // Cipher: rotating (default) | voting
   cancelOutRounds?: number; // Cancel-Out: undefined = auto (max(4, players * 2))
+  cancelOutDeck?: 'easy' | 'standard'; // Cancel-Out: concrete everyday words (easy) vs spicy/abstract (standard)
   biddingWarAnimateFlips?: boolean; // Bidding War: default true
   lobbyStage?: 'pick' | 'setup'; // Syncs Display & Player Lobby between Stage 1 (game picker) and Stage 2 (setup)
   displayMusicMuted?: boolean; // Allows Lobby Controller / Host to mute Spectator Display music remotely

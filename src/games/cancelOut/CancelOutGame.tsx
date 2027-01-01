@@ -322,21 +322,21 @@ export const CancelOutGame: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => dispatchCancelOutAction({ type: 'START_GUESSING' })}
-                    className="btn-stamp px-6 py-2.5 bg-[#f5c451] text-[#140b18] text-lg inline-flex items-center gap-2"
+                    className="btn-stamp px-4 py-1.5 bg-[#f5c451]/90 text-[#140b18] text-xs font-mono inline-flex items-center gap-1.5 opacity-85 hover:opacity-100"
                   >
-                    <span>Show Survivors to {guesserName}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <span>Skip Reveal</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
 
                 {phase === 'GUESSING' && isGuesser && (
-                  <form onSubmit={handleSubmitGuess} className="w-full max-w-md flex items-center gap-2">
+                  <form onSubmit={handleSubmitGuess} className="w-full max-w-md flex flex-wrap items-center gap-2">
                     <input
                       type="text"
                       value={guessInput}
                       onChange={(e) => setGuessInput(e.target.value)}
                       placeholder="Guess the secret word..."
-                      className="input-print flex-1 px-3 py-2.5 text-sm font-mono font-bold bg-[#fef3c7] text-[#1f2022]"
+                      className="input-print flex-1 min-w-[180px] px-3 py-2.5 text-sm font-mono font-bold bg-[#fef3c7] text-[#1f2022]"
                       required
                     />
                     <button
@@ -344,6 +344,21 @@ export const CancelOutGame: React.FC = () => {
                       className="btn-stamp px-5 py-2.5 bg-[#2dd4bf] text-[#140b18] text-base"
                     >
                       GUESS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audio.playTick();
+                        dispatchCancelOutAction({
+                          type: 'SUBMIT_GUESS',
+                          playerId: localPlayer?.id || '',
+                          guess: 'PASS'
+                        });
+                      }}
+                      className="btn-stamp px-4 py-2.5 bg-[#fef3c7]/85 text-[#1f2022] text-sm font-mono"
+                      title="Skip this round cleanly"
+                    >
+                      PASS
                     </button>
                   </form>
                 )}

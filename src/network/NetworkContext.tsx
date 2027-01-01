@@ -24,7 +24,7 @@ import { CancelOutAction, CancelOutGameState } from '../types/cancelOut';
 import { PoisonPillAction, PoisonPillGameState } from '../types/poisonPill';
 import { initBiddingWarState, pickBiddingWarBotAction, reduceBiddingWarAction } from '../games/biddingWar/biddingWarLogic';
 import {
-  CANCEL_OUT_WORDS,
+  getCancelOutDeckWords,
   initCancelOutState,
   pickChaosCancelOutHint,
   reduceCancelOutAction
@@ -1241,9 +1241,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setSpectrumState(null);
           setCipherState(null);
           setSketchState(null);
+          setBiddingWarState(null);
+          setCancelOutState(null);
+          setPoisonPillState(null);
           hostBroadcastRoomUpdate(
             hostStateRef.current.players,
             hostStateRef.current.settings,
+            null,
+            null,
+            null,
             null,
             null,
             null
@@ -1334,6 +1340,18 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         timers.forEach(clearTimeout);
       };
     }
+    if (cancelOutState.phase === 'CANCEL_REVEAL') {
+      const revealDelayMs = Math.max(900, cancelOutState.evaluatedHints.length * 520 + 600);
+      const t = setTimeout(() => {
+        const cur = hostStateRef.current.cancelOut;
+        if (!cur || cur.phase !== 'CANCEL_REVEAL' || cur.roundNumber !== cancelOutState.roundNumber) return;
+        dispatchCancelOutAction({ type: 'START_GUESSING' });
+      }, revealDelayMs);
+      return () => {
+        cancelled = true;
+        clearTimeout(t);
+      };
+    }
     if (cancelOutState.phase === 'GUESSING') {
       const guesser = players.find((p) => p.id === cancelOutState.currentGuesserId);
       if (guesser?.isBot) {
@@ -1346,12 +1364,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const bType: BotType = guesser.botType || 'chaos';
           const effectiveKey = bType === 'gemini' ? geminiApiKey : undefined;
           const effectiveModel = guesser.botModel || geminiModel;
+          const deckWords = getCancelOutDeckWords(cur.deck || 'easy');
           botService
             .generateCancelOutGuess(
               bType,
               survivingHints,
               cancelledCount,
-              CANCEL_OUT_WORDS,
+              deckWords,
               effectiveKey,
               effectiveModel,
               guesser.systemPrompt,
@@ -1372,7 +1391,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
               const latest = hostStateRef.current.cancelOut;
               if (!latest || latest.phase !== 'GUESSING' || latest.roundNumber !== cur.roundNumber) return;
               const fallback =
-                CANCEL_OUT_WORDS[Math.floor(Math.random() * CANCEL_OUT_WORDS.length)] || 'PASS';
+                deckWords[Math.floor(Math.random() * deckWords.length)] || 'PASS';
               dispatchCancelOutAction({
                 type: 'SUBMIT_GUESS',
                 playerId: guesser.id,
@@ -1491,7 +1510,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       hostBroadcastRoomUpdate(currentPlayers, currentSettings, null, null, null, initial, null, null);
     } else if (currentSettings.gameId === 'cancel_out') {
       const rounds = currentSettings.cancelOutRounds || Math.max(4, activeSeats.length * 2);
-      const initial = initCancelOutState(activeSeats, rounds);
+      const initial = initCancelOutState(activeSeats, rounds, currentSettings.cancelOutDeck || 'easy');
       setCancelOutState(initial);
       setSpectrumState(null);
       setCipherState(null);

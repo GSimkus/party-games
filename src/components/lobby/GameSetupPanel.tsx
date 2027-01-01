@@ -336,22 +336,37 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
                 )}
 
                 {gameId === 'cancel_out' && (
-                  <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold">
-                    <span>Rounds:</span>
-                    <select
-                      value={roomSettings.cancelOutRounds || 0}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        onUpdateSettings({ cancelOutRounds: val === 0 ? undefined : val });
-                      }}
-                      className="input-print px-2 py-1 text-xs font-bold text-[#1f2022]"
-                    >
-                      <option value={0}>Auto (2 per player)</option>
-                      <option value={6}>6 Rounds</option>
-                      <option value={8}>8 Rounds</option>
-                      <option value={12}>12 Rounds</option>
-                    </select>
-                  </label>
+                  <>
+                    <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold">
+                      <span>Deck:</span>
+                      <select
+                        value={roomSettings.cancelOutDeck || 'easy'}
+                        onChange={(e) =>
+                          onUpdateSettings({ cancelOutDeck: e.target.value as 'easy' | 'standard' })
+                        }
+                        className="input-print px-2 py-1 text-xs font-bold text-[#1f2022]"
+                      >
+                        <option value="easy">Everyday (Easy)</option>
+                        <option value="standard">Standard (Abstract)</option>
+                      </select>
+                    </label>
+                    <label className="inline-flex items-center gap-2 font-mono text-xs font-semibold">
+                      <span>Rounds:</span>
+                      <select
+                        value={roomSettings.cancelOutRounds || 0}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          onUpdateSettings({ cancelOutRounds: val === 0 ? undefined : val });
+                        }}
+                        className="input-print px-2 py-1 text-xs font-bold text-[#1f2022]"
+                      >
+                        <option value={0}>Auto (2 per player)</option>
+                        <option value={6}>6 Rounds</option>
+                        <option value={8}>8 Rounds</option>
+                        <option value={12}>12 Rounds</option>
+                      </select>
+                    </label>
+                  </>
                 )}
 
                 {gameId === 'poison_pill' && (

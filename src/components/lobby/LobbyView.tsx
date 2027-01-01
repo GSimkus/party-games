@@ -372,24 +372,43 @@ export const LobbyView: React.FC = () => {
                 />
               </div>
 
-              {!canControlLobby && (
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    const next = !isMyReady;
-                    if (next) audio.playReadyUp();
-                    updateLocalPlayer({ ready: next });
-                  }}
-                  className={`btn-stamp px-5 py-2 text-base flex items-center gap-1.5 ${
-                    isMyReady
-                      ? 'bg-[#2e6f56] text-[#faf6ec]'
-                      : 'bg-[#d9a441] text-[#1f2022]'
-                  }`}
+                  onClick={() =>
+                    updateLocalPlayer({
+                      role: 'spectator_tv',
+                      name: 'Spectator Display',
+                      avatar: '📺',
+                      ready: true
+                    })
+                  }
+                  className="btn-stamp bg-[#ede5d4] text-[#1f2022] px-3 py-2 text-xs font-mono inline-flex items-center gap-1.5"
+                  title="Switch this device to Spectator Display (TV mode)"
                 >
-                  {isMyReady && <Check className="w-4 h-4" strokeWidth={3} />}
-                  <span>{isMyReady ? 'Ready!' : 'Ready Up'}</span>
+                  <Tv className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Switch to Display</span>
+                  <span className="sm:hidden">Display</span>
                 </button>
-              )}
+                {!canControlLobby && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isMyReady;
+                      if (next) audio.playReadyUp();
+                      updateLocalPlayer({ ready: next });
+                    }}
+                    className={`btn-stamp px-5 py-2 text-base flex items-center gap-1.5 ${
+                      isMyReady
+                        ? 'bg-[#2e6f56] text-[#faf6ec]'
+                        : 'bg-[#d9a441] text-[#1f2022]'
+                    }`}
+                  >
+                    {isMyReady && <Check className="w-4 h-4" strokeWidth={3} />}
+                    <span>{isMyReady ? 'Ready!' : 'Ready Up'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-dashed border-[#c9bfa9]">

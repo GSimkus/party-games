@@ -166,7 +166,17 @@ const GameRouter: React.FC = () => {
               {roomCode}
             </span>
             <span className="hidden sm:inline font-mono uppercase tracking-wider text-[11px] opacity-75">
-              {isPlayingSpectrum ? 'Spectrum' : isPlayingSketch ? 'Pass the Picture' : 'Cipher'}
+              {isPlayingSpectrum
+                ? 'Spectrum'
+                : isPlayingSketch
+                ? 'Pass the Picture'
+                : biddingWarState
+                ? 'Bidding War'
+                : cancelOutState
+                ? 'Cancel-Out'
+                : poisonPillState
+                ? 'Poison Pill'
+                : 'Cipher'}
             </span>
             {wakeLockActive && (
               <span

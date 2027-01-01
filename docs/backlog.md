@@ -18,3 +18,5 @@ A lightweight tracker for parked features and future experiments.
 - **Surface Gemini Fallback Badge:** Show a subtle UI indicator on a turn when a Gemini bot fell back to Local AI or Guess Goblin (e.g. timeout or invalid key).
 - **Clear API Key with `removeItem`:** Use `localStorage.removeItem` instead of setting `""` when clearing the key in `BotSettingsModal`.
 - **Clean up remaining test label:** Rename `describe('Cipher (Cipher) Game Logic', ...)` in `src/games/cipher/__tests__/cipherLogic.test.ts` and remove superseded `docs/plan-needle3-local-bot.md` if no longer needed.
+
+- **Pre-1.0 Wordlist & IP Provenance Audit:** Review `src/games/cancelOut/cancelOutLogic.ts`, `src/games/cipher/cipherWordList.ts`, `src/games/spectrum/spectrumDecks.ts`, and `src/games/sketch/sketchPrompts.ts` to confirm every word, prompt, and spectrum axis is freshly authored (no verbatim commercial deck entries, no trademarks/brand names), expand variety, and document provenance.

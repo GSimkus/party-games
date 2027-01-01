@@ -31,6 +31,7 @@ export interface CancelOutGameState {
   guess: string;
   lastSuccess: boolean | null;
   score: number;
+  deck?: 'easy' | 'standard';
   history: CancelOutRoundResult[];
 }
 

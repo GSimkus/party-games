@@ -5,6 +5,17 @@ import {
 } from '../../types/cancelOut';
 import { Player } from '../../types/network';
 
+export const CANCEL_OUT_EASY_WORDS: string[] = [
+  'PIZZA', 'GUITAR', 'BICYCLE', 'SNOWMAN', 'PENGUIN', 'POPCORN',
+  'UMBRELLA', 'CANDLE', 'CAMPFIRE', 'PANCAKE', 'RAINBOW', 'BACKPACK',
+  'DOLPHIN', 'SCISSORS', 'HAMMOCK', 'PUMPKIN', 'CUPCAKE', 'BLANKET',
+  'ELEPHANT', 'SANDWICH', 'KANGAROO', 'NOTEBOOK', 'AIRPLANE', 'SAILBOAT',
+  'VOLCANO', 'LIGHTHOUSE', 'CACTUS', 'TELESCOPE', 'BALLOON', 'ANCHOR',
+  'SUNGLASSES', 'CHOCOLATE', 'STRAWBERRY', 'DRAGONFLY', 'FOOTBALL', 'SNOWFLAKE',
+  'HEDGEHOG', 'MUSHROOM', 'PINEAPPLE', 'WATERFALL', 'WINDMILL', 'TREEHOUSE',
+  'SKATEBOARD', 'HEADPHONES', 'FLASHLIGHT', 'BOOKSHELF', 'TEAPOT', 'MAGNET'
+];
+
 export const CANCEL_OUT_WORDS: string[] = [
   'LANTERN', 'VOLCANO', 'COMPASS', 'GLACIER', 'SUBMARINE', 'ORCHARD',
   'THUNDER', 'MOSAIC', 'CARAVAN', 'PENDULUM', 'ORIGAMI', 'LIGHTHOUSE',
@@ -14,6 +25,14 @@ export const CANCEL_OUT_WORDS: string[] = [
   'CACTUS', 'MARATHON', 'SILHOUETTE', 'QUICKSAND', 'SYMPHONY', 'TREASURE',
   'MONSOON', 'CHAMELEON', 'TELESCOPE', 'BALLOON'
 ];
+
+export const CANCEL_OUT_ALL_WORDS: string[] = Array.from(
+  new Set([...CANCEL_OUT_EASY_WORDS, ...CANCEL_OUT_WORDS])
+);
+
+export function getCancelOutDeckWords(deck: 'easy' | 'standard' = 'easy'): string[] {
+  return deck === 'standard' ? CANCEL_OUT_WORDS : CANCEL_OUT_EASY_WORDS;
+}
 
 const FALLBACK_HINTS = [
   'BRIGHT', 'HEAVY', 'ANCIENT', 'TINY', 'WARM', 'NOISY', 'QUIET',
@@ -34,18 +53,23 @@ export function normalizeHintToken(raw: string): string {
     .replace(/(ing|ed|es|s)$/, (m) => (token.length > m.length + 2 ? '' : m));
 }
 
-function pickRandomWord(usedWords: string[]): string {
+function pickRandomWord(usedWords: string[], deck: 'easy' | 'standard' = 'easy'): string {
+  const bank = getCancelOutDeckWords(deck);
   const used = new Set(usedWords.map((w) => w.toUpperCase()));
-  const pool = CANCEL_OUT_WORDS.filter((w) => !used.has(w));
-  const source = pool.length > 0 ? pool : CANCEL_OUT_WORDS;
+  const pool = bank.filter((w) => !used.has(w));
+  const source = pool.length > 0 ? pool : bank;
   return source[Math.floor(Math.random() * source.length)];
 }
 
-export function initCancelOutState(players: Player[], totalRounds?: number): CancelOutGameState {
+export function initCancelOutState(
+  players: Player[],
+  totalRounds?: number,
+  deck: 'easy' | 'standard' = 'easy'
+): CancelOutGameState {
   const active = getPlayableCancelOutPlayers(players);
   const playerOrder = active.map((p) => p.id);
   const firstGuesser = playerOrder[0] || '';
-  const targetWord = pickRandomWord([]);
+  const targetWord = pickRandomWord([], deck);
   const rounds = totalRounds ?? Math.max(4, active.length * 2);
 
   return {
@@ -61,6 +85,7 @@ export function initCancelOutState(players: Player[], totalRounds?: number): Can
     guess: '',
     lastSuccess: null,
     score: 0,
+    deck,
     history: []
   };
 }
@@ -178,7 +203,7 @@ export function reduceCancelOutAction(
       const idx = current.playerOrder.indexOf(current.currentGuesserId);
       const nextGuesserId =
         current.playerOrder[(idx + 1) % Math.max(1, current.playerOrder.length)] || '';
-      const nextWord = pickRandomWord(current.usedWords);
+      const nextWord = pickRandomWord(current.usedWords, current.deck || 'easy');
 
       return {
         ...current,
@@ -195,7 +220,7 @@ export function reduceCancelOutAction(
     }
 
     case 'RESET_CANCEL_OUT': {
-      return initCancelOutState(players, current.totalRounds);
+      return initCancelOutState(players, current.totalRounds, current.deck || 'easy');
     }
 
     default:
