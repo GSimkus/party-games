@@ -172,13 +172,47 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     },
     ref
   ) => {
+    const viewportRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const activeStrokeRef = useRef<SketchStroke | null>(null);
     const isDrawingRef = useRef<boolean>(false);
+    const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const pinchRef = useRef<{
+      startDist: number;
+      startScale: number;
+      startMidX: number;
+      startMidY: number;
+      startOx: number;
+      startOy: number;
+    } | null>(null);
 
     const [color, setColor] = useState<string>(SKETCH_INK_COLORS[0].hex);
     const [brushWidth, setBrushWidth] = useState<number>(SKETCH_BRUSH_SIZES[1].width);
     const [tool, setTool] = useState<SketchTool>('pen');
+    const [view, setView] = useState<{ scale: number; ox: number; oy: number }>({
+      scale: 1,
+      ox: 0,
+      oy: 0
+    });
+    const viewRef = useRef(view);
+    useEffect(() => {
+      viewRef.current = view;
+    }, [view]);
+
+    const clampView = (scale: number, ox: number, oy: number) => {
+      const vp = viewportRef.current;
+      const s = Math.max(1, Math.min(4, scale));
+      if (!vp || s <= 1.001) return { scale: 1, ox: 0, oy: 0 };
+      const minX = vp.clientWidth * (1 - s);
+      const minY = vp.clientHeight * (1 - s);
+      return {
+        scale: s,
+        ox: Math.max(minX, Math.min(0, ox)),
+        oy: Math.max(minY, Math.min(0, oy))
+      };
+    };
+
+    const resetZoom = () => setView({ scale: 1, ox: 0, oy: 0 });
 
     const activeBg = getActiveBgColor(strokes);
     // Stable fingerprint so P2P ROOM_UPDATE cloning identical strokes doesn't restart replay
@@ -198,8 +232,10 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
 
     const redraw = (extra?: SketchStroke | null, maxSteps?: number) => {
       const canvas = canvasRef.current;
+      const viewport = viewportRef.current;
       if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
+      // Always size backing buffer from untransformed viewport so zooming never reallocates memory
+      const rect = (viewport || canvas).getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -252,6 +288,28 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       return () => cancelAnimationFrame(rafId);
     }, [strokesKey, replay, replayDurationMs]);
 
+    // Scroll-wheel zoom toward cursor (desktop precision drawing)
+    useEffect(() => {
+      if (readOnly) return;
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const onWheel = (e: WheelEvent) => {
+        e.preventDefault();
+        const rect = vp.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const prev = viewRef.current;
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        const nextScale = Math.max(1, Math.min(4, prev.scale * factor));
+        const ratio = nextScale / prev.scale;
+        const nextOx = cx - (cx - prev.ox) * ratio;
+        const nextOy = cy - (cy - prev.oy) * ratio;
+        setView(clampView(nextScale, nextOx, nextOy));
+      };
+      vp.addEventListener('wheel', onWheel, { passive: false });
+      return () => vp.removeEventListener('wheel', onWheel);
+    }, [readOnly]);
+
     const getNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] | null => {
       const canvas = canvasRef.current;
       if (!canvas) return null;
@@ -265,6 +323,33 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (readOnly || !onChange) return;
       e.preventDefault();
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Two fingers: switch cleanly into pinch-zoom + pan and cancel any accidental stroke
+      if (activePointersRef.current.size === 2) {
+        if (isDrawingRef.current) {
+          isDrawingRef.current = false;
+          activeStrokeRef.current = null;
+          redraw();
+        }
+        const pts = Array.from(activePointersRef.current.values());
+        const vpRect = viewportRef.current?.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) / 2 - (vpRect?.left || 0);
+        const midY = (pts[0].y + pts[1].y) / 2 - (vpRect?.top || 0);
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        pinchRef.current = {
+          startDist: dist,
+          startScale: viewRef.current.scale,
+          startMidX: midX,
+          startMidY: midY,
+          startOx: viewRef.current.ox,
+          startOy: viewRef.current.oy
+        };
+        return;
+      }
+
+      if (activePointersRef.current.size > 2) return;
+
       const pt = getNormalizedPoint(e);
       if (!pt) return;
 
@@ -295,7 +380,28 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (!isDrawingRef.current || !activeStrokeRef.current || readOnly) return;
+      if (readOnly) return;
+      if (activePointersRef.current.has(e.pointerId)) {
+        activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (activePointersRef.current.size === 2 && pinchRef.current) {
+        e.preventDefault();
+        const pts = Array.from(activePointersRef.current.values());
+        const vpRect = viewportRef.current?.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) / 2 - (vpRect?.left || 0);
+        const midY = (pts[0].y + pts[1].y) / 2 - (vpRect?.top || 0);
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const p = pinchRef.current;
+        const nextScale = Math.max(1, Math.min(4, p.startScale * (dist / p.startDist)));
+        const ratio = nextScale / p.startScale;
+        const nextOx = midX - (p.startMidX - p.startOx) * ratio;
+        const nextOy = midY - (p.startMidY - p.startOy) * ratio;
+        setView(clampView(nextScale, nextOx, nextOy));
+        return;
+      }
+
+      if (!isDrawingRef.current || !activeStrokeRef.current) return;
       e.preventDefault();
       const pt = getNormalizedPoint(e);
       if (!pt) return;
@@ -310,7 +416,15 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       redraw(activeStrokeRef.current);
     };
 
-    const finishStroke = () => {
+    const finishStroke = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+      if (e) {
+        activePointersRef.current.delete(e.pointerId);
+      } else {
+        activePointersRef.current.clear();
+      }
+      if (activePointersRef.current.size < 2) {
+        pinchRef.current = null;
+      }
       if (!isDrawingRef.current || !activeStrokeRef.current) return;
       isDrawingRef.current = false;
       const finished = activeStrokeRef.current;
@@ -335,6 +449,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       <div className={`w-full flex flex-col gap-2.5 ${className}`}>
         {/* Canvas frame styled like a clamped sketchpad sheet */}
         <div
+          ref={viewportRef}
           className="relative w-full aspect-[4/3] border-[3px] border-[#1f2022] rounded-lg shadow-[5px_5px_0_#1f2022] overflow-hidden"
           style={{ backgroundColor: activeBg }}
         >
@@ -351,8 +466,25 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
                 ? 'cursor-cell'
                 : 'cursor-crosshair'
             }`}
-            style={{ touchAction: 'none' }}
+            style={{
+              touchAction: 'none',
+              transform:
+                !readOnly && view.scale > 1.001
+                  ? `translate(${view.ox}px, ${view.oy}px) scale(${view.scale})`
+                  : undefined,
+              transformOrigin: '0 0'
+            }}
           />
+          {!readOnly && view.scale > 1.01 && (
+            <button
+              type="button"
+              onClick={resetZoom}
+              className="absolute top-2 right-2 btn-stamp bg-[#faf6ec] text-[#1f2022] px-2.5 py-1 text-[11px] font-mono font-bold z-10"
+              title="Reset zoom to 1x"
+            >
+              {view.scale.toFixed(1)}&times; Reset
+            </button>
+          )}
         </div>
 
         {/* Drawing Toolbar */}

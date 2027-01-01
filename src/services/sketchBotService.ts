@@ -210,7 +210,7 @@ class SketchBotService {
 Use a 0..100 coordinate canvas ([0,0] top-left, [100,100] bottom-right).
 You may include:
 - optional "bg" canvas background color (e.g. #fffdf8 cream, #dfeff5 sky, #e1f0e6 sage, #f3e7ce parchment, #1f2428 night)
-- optional "shapes" (PREFERRED for crisp bodies, heads, wheels, hats, suns, buildings — supports optional "fill" hex!)
+- optional "shapes" (PREFERRED for crisp bodies, heads, wheels, hats, suns, buildings — include "fill" hex on solid objects so they don't render as hollow rings!)
   - { "shape": "ellipse", "cx": 50, "cy": 50, "rx": 18, "ry": 12, "stroke": "#1f2022", "fill": "#5aa6c8" }
   - { "shape": "circle", "cx": 50, "cy": 40, "r": 12, "stroke": "#1f2022", "fill": "#f2d64b" }
   - { "shape": "rect", "x": 30, "y": 40, "w": 40, "h": 30, "stroke": "#1f2022", "fill": "#c83e2b" }
@@ -220,7 +220,7 @@ You may include:
 - 6 to 30 freehand "strokes" for expressive details (eyes, fins, legs, whiskers, action lines)
 - optional "fills" (MS Paint bucket flood-fills inside closed freehand outlines using an interior point [x, y])
 
-Allowed palette: #1f2022 (black), #ffffff (white), #7d7564 (gray), #c83e2b (red), #e07a9a (pink), #c96a42 (orange), #d9a441 (mustard), #f2d64b (yellow), #2e6f56 (green), #5aa6c8 (sky blue), #2b5b6c (teal), #6c4d82 (purple).
+Allowed palette: #1f2022 (black), #ffffff (white), #7d7564 (gray), #6b4423 (brown), #e8be9e (peach/tan), #c83e2b (red), #e07a9a (pink), #e87d2d (orange), #c96a42 (terracotta), #d9a441 (mustard), #f2d64b (yellow), #5ca94f (grass green), #2e6f56 (forest green), #5aa6c8 (sky blue), #2b5b6c (deep teal), #6c4d82 (plum).
 
 Schema:
 {
