@@ -72,3 +72,20 @@ export function getCanControlLobby(
   );
   return !!firstController && firstController.id === localPlayer.id;
 }
+
+/**
+ * Chaos bots should act as a last-minute fill rather than firing proactively
+ * while connected humans are still working on a simultaneous phase.
+ *
+ * Returns true if the bot is allowed to act now:
+ * - Non-chaos bots (Gemini, Local AI, Strategy) always act on their normal cadence.
+ * - Chaos bots wait until all connected humans required for this step have submitted
+ *   (or act normally when no connected humans are pending, e.g. all-bot rooms or solo turns).
+ */
+export function shouldChaosBotActNow(
+  bot: Pick<Player, 'botType'>,
+  pendingConnectedHumanIds: string[]
+): boolean {
+  if ((bot.botType || 'chaos') !== 'chaos') return true;
+  return pendingConnectedHumanIds.length === 0;
+}

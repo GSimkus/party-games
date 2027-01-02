@@ -15,7 +15,8 @@ export type BotType = 'gemini' | 'chaos' | 'local' | 'strategy';
 export type StrategyBotPersonality = 'balanced' | 'aggressive' | 'conservative' | 'chaos';
 
 export interface Player {
-  id: string; // Peer ID
+  id: string; // Active PeerJS connection ID
+  clientId?: string; // Stable per-device ID used to resume seats across refreshes/reconnects/handoffs
   name: string;
   avatar: string; // Emoji
   color: string; // Hex or tailwind color
@@ -70,7 +71,9 @@ export type PeerMessage =
   | { type: 'JOIN_ACCEPTED'; roomState: any; assignedId: string }
   | { type: 'ROOM_UPDATE'; roomState: any }
   | { type: 'PLAYER_DISCONNECTED'; playerId: string }
+  | { type: 'LEAVE_ROOM'; playerId: string }
   | { type: 'HEARTBEAT'; timestamp: number }
   | { type: 'HEARTBEAT_ACK'; timestamp: number }
   | { type: 'GAME_ACTION'; action: any }
+  | { type: 'KICK_PLAYER'; playerId: string }
   | { type: 'KICK'; reason: string };

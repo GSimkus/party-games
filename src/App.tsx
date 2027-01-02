@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Bug, LogOut, Music, Radio, Gauge, Pencil, SunMedium, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Bug, Loader2, LogOut, Music, Radio, Gauge, Pencil, SunMedium, Volume2, VolumeX } from 'lucide-react';
 import { NetworkProvider, useNetwork } from './network/NetworkContext';
 import { LobbyView } from './components/lobby/LobbyView';
 import { TvDisplayStage } from './components/display/TvDisplayStage';
@@ -31,6 +31,9 @@ const GameRouter: React.FC = () => {
     poisonPillState,
     isHost,
     canControlLobby,
+    status,
+    statusMessage,
+    retryReconnect,
     disconnect,
     returnToLobby,
     updateSettings
@@ -247,6 +250,23 @@ const GameRouter: React.FC = () => {
             </button>
           </div>
         </header>
+
+        {/* Non-blocking client reconnect bar during active games */}
+        {!isHost && roomCode && status !== 'connected' && (
+          <div className="w-full bg-[#fff3cd] border-b-2 border-[#d9a441] text-[#6b4e00] px-4 py-2 flex items-center justify-center gap-3 flex-wrap font-mono text-xs">
+            <span className="inline-flex items-center gap-1.5 font-bold">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>{statusMessage || 'Reconnecting to room...'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={retryReconnect}
+              className="btn-stamp bg-[#faf6ec] text-[#1f2022] px-2.5 py-0.5 text-[11px] font-bold"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Active Game Screen */}
         <main className="flex-1 flex flex-col items-center justify-start">

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from './RadialDial';
+import { ChaosFillButton } from '../../components/common/ChaosFillButton';
 import { audio } from '../../utils/audioService';
 import { calculateGuesserScore } from './spectrumLogic';
 import { botService } from '../../services/botService';
@@ -162,9 +163,15 @@ export const SpectrumGame: React.FC = () => {
     });
   };
 
-  const handleChaosFillWaitingGuessers = () => {
-    activeGuessers
-      .filter((p) => !guesses[p.id]?.lockedIn)
+  const handleChaosFillWaitingGuessers = (offlineOnly = false) => {
+    players
+      .filter(
+        (p) =>
+          (p.role === 'player' || p.isBot) &&
+          p.id !== currentClueGiverId &&
+          !guesses[p.id]?.lockedIn &&
+          (!offlineOnly || (!p.isBot && !p.connected))
+      )
       .forEach((p) => {
         const result = botService.generateChaosGuess();
         dispatchSpectrumAction({
@@ -299,10 +306,10 @@ export const SpectrumGame: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleChaosClue}
-                    className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-3 text-sm flex items-center gap-1.5"
-                    title="Send a random chaos clue immediately"
+                    className="font-mono text-[11px] font-semibold text-[#7a7160] hover:text-[#8d2416] px-2.5 py-2 rounded border border-dashed border-[#b8ae99] hover:border-[#c83e2b] flex items-center gap-1.5 transition"
+                    title="Send a random chaos clue instead"
                   >
-                    <Dices className="w-4 h-4" />
+                    <Dices className="w-3.5 h-3.5" />
                     <span>Answer for me</span>
                   </button>
                   <button
@@ -328,15 +335,14 @@ export const SpectrumGame: React.FC = () => {
                 Target is hidden under the visor. Stand by to turn the dial.
               </p>
               {canControlLobby && (
-                <button
-                  type="button"
-                  onClick={handleChaosClue}
-                  className="btn-stamp mt-4 px-4 py-2 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
-                  title="Send a chaos clue for an idle or disconnected clue-giver"
-                >
-                  <Dices className="w-3.5 h-3.5" />
-                  <span>Chaos clue for {clueGiverPlayer?.name || 'giver'}</span>
-                </button>
+                <ChaosFillButton
+                  offlineCount={clueGiverPlayer && !clueGiverPlayer.isBot && !clueGiverPlayer.connected ? 1 : 0}
+                  onlineCount={clueGiverPlayer && !clueGiverPlayer.isBot && !clueGiverPlayer.connected ? 0 : 1}
+                  phaseKey={`spec-clue-${roundNumber}`}
+                  onFillOffline={handleChaosClue}
+                  onFillAll={handleChaosClue}
+                  className="mt-4"
+                />
               )}
             </div>
           )}
@@ -364,17 +370,25 @@ export const SpectrumGame: React.FC = () => {
 
               {canControlLobby && (
                 <div className="flex items-center gap-2.5 flex-wrap justify-center">
-                  {lockedCount < activeGuessers.length && (
-                    <button
-                      type="button"
-                      onClick={handleChaosFillWaitingGuessers}
-                      className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-2.5 text-sm flex items-center gap-1.5"
-                      title="Fill remaining players with chaos guesses"
-                    >
-                      <Dices className="w-4 h-4" />
-                      <span>Chaos-fill waiting</span>
-                    </button>
-                  )}
+                  {(() => {
+                    const waitingGuessers = players.filter(
+                      (p) =>
+                        (p.role === 'player' || p.isBot) &&
+                        p.id !== currentClueGiverId &&
+                        !guesses[p.id]?.lockedIn
+                    );
+                    const offlineGuessers = waitingGuessers.filter((p) => !p.isBot && !p.connected).length;
+                    const onlineGuessers = Math.max(0, waitingGuessers.length - offlineGuessers);
+                    return (
+                      <ChaosFillButton
+                        offlineCount={offlineGuessers}
+                        onlineCount={onlineGuessers}
+                        phaseKey={`spec-guess-${roundNumber}`}
+                        onFillOffline={() => handleChaosFillWaitingGuessers(true)}
+                        onFillAll={() => handleChaosFillWaitingGuessers(false)}
+                      />
+                    );
+                  })()}
                   <button
                     type="button"
                     onClick={() => dispatchSpectrumAction({ type: 'TRIGGER_REVEAL' })}
@@ -444,10 +458,10 @@ export const SpectrumGame: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleChaosGuess()}
-                      className="btn-stamp w-full py-2 bg-[#fceae7] text-[#8d2416] text-sm flex items-center justify-center gap-1.5"
+                      className="self-center font-mono text-[11px] font-semibold text-[#d7e5df]/80 hover:text-[#faf6ec] px-3 py-1 rounded border border-dashed border-[#52786f] inline-flex items-center gap-1.5 transition"
                       title="Submit a random chaos guess for me"
                     >
-                      <Dices className="w-4 h-4" />
+                      <Dices className="w-3.5 h-3.5" />
                       <span>Answer for me</span>
                     </button>
                   </div>

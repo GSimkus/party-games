@@ -17,6 +17,7 @@ import {
 import { useNetwork } from '../../network/NetworkContext';
 import { SketchMode, SketchStroke } from '../../types/sketch';
 import { SketchCanvas, SketchCanvasHandle, renderStrokesToWebP } from './SketchCanvas';
+import { ChaosFillButton } from '../../components/common/ChaosFillButton';
 import { buildChaosDoodle } from './doodleLibrary';
 import { CHAOS_CAPTIONS } from './sketchPrompts';
 import { sketchBotService } from '../../services/sketchBotService';
@@ -61,6 +62,7 @@ export const SketchGame: React.FC = () => {
   const [draftStrokes, setDraftStrokes] = useState<SketchStroke[]>([]);
   const [captionInput, setCaptionInput] = useState<string>('');
   const [bluffInput, setBluffInput] = useState<string>('');
+  const [viewingChainIndex, setViewingChainIndex] = useState<number>(0);
 
   // Clear local drafts when stepping to a new turn or chain
   useEffect(() => {
@@ -72,6 +74,13 @@ export const SketchGame: React.FC = () => {
   useEffect(() => {
     setBluffInput('');
   }, [sketchState?.activeChainIndex, sketchState?.phase]);
+
+  // Reset independent chain viewer whenever a new CHAIN_REVEAL starts
+  useEffect(() => {
+    if (sketchState?.phase === 'CHAIN_REVEAL') {
+      setViewingChainIndex(0);
+    }
+  }, [sketchState?.roundNumber, sketchState?.phase]);
 
   if (!sketchState || !localPlayer) return null;
 
@@ -161,10 +170,13 @@ export const SketchGame: React.FC = () => {
       });
     };
 
-    const handleChaosFillWaitingStep = () => {
+    const handleChaosFillWaitingStep = (offlineOnly = false) => {
       sketchState.chains.forEach((c, idx) => {
         if (sketchState.stepSubmitted[c.id]) return;
         const ownerId = getPlayerIdForChain(sketchState, idx) || localPlayer.id;
+        const owner = getPlayer(ownerId);
+        // Treat departed (!owner) and disconnected (!owner.connected) seats as offline
+        if (offlineOnly && owner && (owner.isBot || owner.connected)) return;
         if (stepKind === 'draw') {
           const strokes = buildChaosDoodle();
           dispatchSketchAction({
@@ -184,6 +196,12 @@ export const SketchGame: React.FC = () => {
         }
       });
     };
+
+    const unsubmittedChains = sketchState.chains
+      .map((c, idx) => (!sketchState.stepSubmitted[c.id] ? getPlayer(getPlayerIdForChain(sketchState, idx) || undefined) : 'DONE' as const))
+      .filter((entry) => entry !== 'DONE');
+    const offlineWaitingStep = unsubmittedChains.filter((p) => !p || (!p.isBot && !p.connected)).length;
+    const onlineWaitingStep = Math.max(0, totalChains - submittedCount - offlineWaitingStep);
 
     return (
       <div className="w-full max-w-3xl mx-auto px-4 py-5 flex flex-col gap-4">
@@ -234,15 +252,14 @@ export const SketchGame: React.FC = () => {
               })}
             </div>
             {canControlLobby && submittedCount < totalChains && (
-              <button
-                type="button"
-                onClick={handleChaosFillWaitingStep}
-                className="btn-stamp mt-2 px-4 py-2 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
-                title="Auto-fill any remaining drawings or captions with chaos answers"
-              >
-                <Dices className="w-3.5 h-3.5" />
-                <span>Chaos-fill waiting</span>
-              </button>
+              <ChaosFillButton
+                offlineCount={offlineWaitingStep}
+                onlineCount={onlineWaitingStep}
+                phaseKey={`step-${sketchState.roundNumber}-${sketchState.currentStepIndex}`}
+                onFillOffline={() => handleChaosFillWaitingStep(true)}
+                onFillAll={() => handleChaosFillWaitingStep(false)}
+                className="mt-2"
+              />
             )}
           </div>
         ) : stepKind === 'draw' ? (
@@ -286,21 +303,21 @@ export const SketchGame: React.FC = () => {
               onChange={setDraftStrokes}
             />
 
-            <div className="flex items-center justify-end gap-2.5 flex-wrap">
+            <div className="flex items-center justify-between gap-2.5 flex-wrap">
               <button
                 type="button"
                 onClick={handleChaosDraw}
-                className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-2.5 text-sm flex items-center gap-1.5"
-                title="Submit a chaotic random doodle immediately"
+                className="font-mono text-[11px] font-semibold text-[#7a7160] hover:text-[#8d2416] px-2.5 py-1.5 rounded border border-dashed border-[#b8ae99] hover:border-[#c83e2b] inline-flex items-center gap-1.5 transition"
+                title="Submit a random chaos doodle instead"
               >
-                <Dices className="w-4 h-4" />
+                <Dices className="w-3.5 h-3.5" />
                 <span>Answer for me</span>
               </button>
               <button
                 type="button"
                 onClick={handleSubmitDrawing}
                 disabled={draftStrokes.length === 0}
-                className="btn-stamp bg-[#d9a441] text-[#1f2022] px-7 py-2.5 text-lg flex items-center gap-2"
+                className="btn-stamp bg-[#d9a441] text-[#1f2022] px-7 py-2.5 text-lg flex items-center gap-2 ml-auto"
               >
                 <Send className="w-4 h-4" strokeWidth={2.5} />
                 <span>Lock In Sketch</span>
@@ -326,32 +343,36 @@ export const SketchGame: React.FC = () => {
               replayDurationMs={1400}
             />
 
-            <form onSubmit={handleSubmitCaption} className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={captionInput}
-                onChange={(e) => setCaptionInput(e.target.value)}
-                placeholder="Type a short funny description..."
-                maxLength={72}
-                className="input-print flex-1 px-4 py-3 text-base font-semibold"
-              />
-              <button
-                type="button"
-                onClick={handleChaosCaption}
-                className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-3 text-sm flex items-center justify-center gap-1.5 shrink-0"
-                title="Submit a random chaos caption"
-              >
-                <Dices className="w-4 h-4" />
-                <span>Answer for me</span>
-              </button>
-              <button
-                type="submit"
-                disabled={!captionInput.trim()}
-                className="btn-stamp bg-[#2b5b6c] text-[#faf6ec] px-6 py-3 text-lg flex items-center justify-center gap-2 shrink-0"
-              >
-                <Send className="w-4 h-4" strokeWidth={2.5} />
-                <span>Submit</span>
-              </button>
+            <form onSubmit={handleSubmitCaption} className="flex flex-col gap-2">
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={captionInput}
+                  onChange={(e) => setCaptionInput(e.target.value)}
+                  placeholder="Type a short funny description..."
+                  maxLength={72}
+                  className="input-print flex-1 px-4 py-3 text-base font-semibold"
+                />
+                <button
+                  type="submit"
+                  disabled={!captionInput.trim()}
+                  className="btn-stamp bg-[#2b5b6c] text-[#faf6ec] px-6 py-3 text-lg flex items-center justify-center gap-2 shrink-0"
+                >
+                  <Send className="w-4 h-4" strokeWidth={2.5} />
+                  <span>Submit</span>
+                </button>
+              </div>
+              <div className="flex justify-start">
+                <button
+                  type="button"
+                  onClick={handleChaosCaption}
+                  className="font-mono text-[11px] font-semibold text-[#7a7160] hover:text-[#8d2416] px-2.5 py-1 rounded border border-dashed border-[#b8ae99] hover:border-[#c83e2b] inline-flex items-center gap-1.5 transition"
+                  title="Submit a random chaos caption"
+                >
+                  <Dices className="w-3.5 h-3.5" />
+                  <span>Answer for me</span>
+                </button>
+              </div>
             </form>
           </div>
         )}
@@ -395,9 +416,11 @@ export const SketchGame: React.FC = () => {
       });
     };
 
-    const handleChaosFillWaitingBluffs = () => {
+    const handleChaosFillWaitingBluffs = (offlineOnly = false) => {
       expected.forEach((pid) => {
         if (activeChain.bluffs[pid] !== undefined) return;
+        const p = getPlayer(pid);
+        if (offlineOnly && p && (p.isBot || p.connected)) return;
         dispatchSketchAction({
           type: 'SUBMIT_BLUFF',
           chainId: activeChain.id,
@@ -406,6 +429,13 @@ export const SketchGame: React.FC = () => {
         });
       });
     };
+
+    const waitingBlufferIds = expected.filter((pid) => activeChain.bluffs[pid] === undefined);
+    const offlineWaitingBluffs = waitingBlufferIds.filter((pid) => {
+      const p = getPlayer(pid);
+      return !p || (!p.isBot && !p.connected);
+    }).length;
+    const onlineWaitingBluffs = Math.max(0, waitingBlufferIds.length - offlineWaitingBluffs);
 
     return (
       <div className="w-full max-w-2xl mx-auto px-4 py-5 flex flex-col gap-4">
@@ -417,7 +447,7 @@ export const SketchGame: React.FC = () => {
             </span>
           </span>
           <span className="font-mono text-xs font-semibold text-[#5b564b]">
-            {isBluffMode ? 'Bluffs' : 'Guesses'}:{' '}
+            Guesses:{' '}
             <strong className="text-[#1f2022]">{bluffCount}/{expected.length}</strong>
           </span>
         </div>
@@ -439,50 +469,48 @@ export const SketchGame: React.FC = () => {
                 : 'Sit Tight For This Round'}
             </h3>
             <p className="font-mono text-xs text-[#5b564b] mt-1">
-              {isBluffMode
-                ? `Other players are inventing fake titles to fool the room (${bluffCount}/${expected.length}).`
-                : `Other players are guessing the original prompt (${bluffCount}/${expected.length}).`}
+              Other players are writing their best guess for what this drawing is ({bluffCount}/{expected.length}).
             </p>
             {canControlLobby && bluffCount < expected.length && (
-              <button
-                type="button"
-                onClick={handleChaosFillWaitingBluffs}
-                className="btn-stamp mt-3 px-4 py-1.5 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
-              >
-                <Dices className="w-3.5 h-3.5" />
-                <span>Chaos-fill waiting</span>
-              </button>
+              <ChaosFillButton
+                offlineCount={offlineWaitingBluffs}
+                onlineCount={onlineWaitingBluffs}
+                phaseKey={`bluff-${sketchState.roundNumber}-${sketchState.activeChainIndex}`}
+                onFillOffline={() => handleChaosFillWaitingBluffs(true)}
+                onFillAll={() => handleChaosFillWaitingBluffs(false)}
+                className="mt-3"
+              />
             )}
           </div>
         ) : hasBluffed ? (
           <div className="card-print bg-[#e8f2ee] p-5 text-center">
             <h3 className="font-display text-2xl font-extrabold uppercase tracking-wider text-[#1f4d43]">
-              {isBluffMode ? 'Bluff Submitted!' : 'Guess Submitted!'}
+              Guess Submitted!
             </h3>
             <p className="font-mono text-xs text-[#1f4d43] mt-1">
               Waiting for remaining players ({bluffCount}/{expected.length})...
             </p>
             {canControlLobby && bluffCount < expected.length && (
-              <button
-                type="button"
-                onClick={handleChaosFillWaitingBluffs}
-                className="btn-stamp mt-3 px-4 py-1.5 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
-              >
-                <Dices className="w-3.5 h-3.5" />
-                <span>Chaos-fill waiting</span>
-              </button>
+              <ChaosFillButton
+                offlineCount={offlineWaitingBluffs}
+                onlineCount={onlineWaitingBluffs}
+                phaseKey={`bluff-${sketchState.roundNumber}-${sketchState.activeChainIndex}`}
+                onFillOffline={() => handleChaosFillWaitingBluffs(true)}
+                onFillAll={() => handleChaosFillWaitingBluffs(false)}
+                className="mt-3"
+              />
             )}
           </div>
         ) : (
           <form onSubmit={handleSubmitBluff} className="card-print bg-[#faf6ec] p-4 flex flex-col gap-3">
             <div>
               <h3 className="font-display text-2xl font-extrabold uppercase tracking-wider text-[#1f2022]">
-                {isBluffMode ? 'Write A Convincing Lie' : 'Guess The Original Prompt'}
+                {isBluffMode ? 'Make Your Best Guess' : 'Guess The Original Prompt'}
               </h3>
               <p className="font-mono text-[11px] text-[#5b564b]">
                 Artist: <strong>{artist?.name || 'Someone'}</strong>.{' '}
                 {isBluffMode
-                  ? 'Trick others into picking your fake prompt for +500 pts each!'
+                  ? 'What do you think this drawing is? (+500 pts if someone picks yours!)'
                   : 'What prompt do you think started this picture chain?'}
               </p>
             </div>
@@ -493,27 +521,29 @@ export const SketchGame: React.FC = () => {
                 onChange={(e) => setBluffInput(e.target.value)}
                 placeholder={
                   isBluffMode
-                    ? 'Fake prompt that fits this drawing...'
+                    ? 'Your best guess for what this is...'
                     : 'Your guess for the original prompt...'
                 }
                 maxLength={72}
                 className="input-print flex-1 px-3.5 py-2.5 text-base font-semibold"
               />
               <button
-                type="button"
-                onClick={handleChaosBluff}
-                className="btn-stamp bg-[#fceae7] text-[#8d2416] px-4 py-2.5 text-sm inline-flex items-center justify-center gap-1.5 shrink-0"
-                title={isBluffMode ? 'Submit a random bluff' : 'Submit a random guess'}
-              >
-                <Dices className="w-4 h-4" />
-                <span>Answer for me</span>
-              </button>
-              <button
                 type="submit"
                 disabled={!bluffInput.trim()}
                 className="btn-stamp bg-[#c83e2b] text-[#faf6ec] px-5 py-2.5 text-lg shrink-0"
               >
-                {isBluffMode ? 'Submit Bluff' : 'Submit Guess'}
+                Submit Guess
+              </button>
+            </div>
+            <div className="flex justify-start">
+              <button
+                type="button"
+                onClick={handleChaosBluff}
+                className="font-mono text-[11px] font-semibold text-[#7a7160] hover:text-[#8d2416] px-2.5 py-1 rounded border border-dashed border-[#b8ae99] hover:border-[#c83e2b] inline-flex items-center gap-1.5 transition"
+                title="Submit a random guess instead"
+              >
+                <Dices className="w-3.5 h-3.5" />
+                <span>Answer for me</span>
               </button>
             </div>
           </form>
@@ -581,7 +611,7 @@ export const SketchGame: React.FC = () => {
                 </div>
                 {isOwnBluff && (
                   <span className="font-mono text-[9px] uppercase tracking-wider block mt-1">
-                    {sketchState.mode === 'doodle_lie' ? 'Your bluff' : 'Your guess'}
+                    Your guess
                   </span>
                 )}
               </button>
@@ -623,27 +653,37 @@ export const SketchGame: React.FC = () => {
                 ? 'You started this chain — watch the others vote!'
                 : 'Vote locked in — waiting for others...'}
             </span>
-            {canControlLobby && voteCount < expectedVoters.length && (
-              <button
-                type="button"
-                onClick={() => {
-                  expectedVoters.forEach((vid) => {
-                    if (activeChain.votes[vid] !== undefined) return;
-                    const optionId = sketchBotService.pickBotVote(activeChain.voteOptions, vid);
-                    dispatchSketchAction({
-                      type: 'SUBMIT_VOTE',
-                      chainId: activeChain.id,
-                      voterId: vid,
-                      optionId
-                    });
+            {canControlLobby && voteCount < expectedVoters.length && (() => {
+              const waitingVoterIds = expectedVoters.filter((vid) => activeChain.votes[vid] === undefined);
+              const offlineVoters = waitingVoterIds.filter((vid) => {
+                const p = getPlayer(vid);
+                return !p || (!p.isBot && !p.connected);
+              }).length;
+              const onlineVoters = Math.max(0, waitingVoterIds.length - offlineVoters);
+              const fillVotes = (offlineOnly: boolean) => {
+                expectedVoters.forEach((vid) => {
+                  if (activeChain.votes[vid] !== undefined) return;
+                  const p = getPlayer(vid);
+                  if (offlineOnly && p && (p.isBot || p.connected)) return;
+                  const optionId = sketchBotService.pickBotVote(activeChain.voteOptions, vid);
+                  dispatchSketchAction({
+                    type: 'SUBMIT_VOTE',
+                    chainId: activeChain.id,
+                    voterId: vid,
+                    optionId
                   });
-                }}
-                className="btn-stamp px-4 py-1.5 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
-              >
-                <Dices className="w-3.5 h-3.5" />
-                <span>Chaos-fill waiting</span>
-              </button>
-            )}
+                });
+              };
+              return (
+                <ChaosFillButton
+                  offlineCount={offlineVoters}
+                  onlineCount={onlineVoters}
+                  phaseKey={`vote-${sketchState.roundNumber}-${sketchState.activeChainIndex}`}
+                  onFillOffline={() => fillVotes(true)}
+                  onFillAll={() => fillVotes(false)}
+                />
+              );
+            })()}
           </div>
         )}
       </div>
@@ -708,7 +748,7 @@ export const SketchGame: React.FC = () => {
                         : 'TRUE PROMPT'
                       : opt.isDecoy
                       ? 'HOUSE DECOY'
-                      : `${sketchState.mode === 'doodle_lie' ? 'BLUFF' : 'GUESS'} BY ${allBluffNames || 'PLAYER'}`}
+                      : `GUESS BY ${allBluffNames || 'PLAYER'}`}
                   </span>
                 </div>
                 <p className="font-display text-2xl font-bold uppercase text-[#1f2022] leading-tight">
@@ -833,15 +873,16 @@ export const SketchGame: React.FC = () => {
         )}
       </div>
 
-      {/* Chain Selector Tabs */}
+      {/* Chain Selector Tabs (local per player so everyone can browse independently!) */}
       <div className="flex flex-wrap gap-2">
         {sketchState.chains.map((chain, idx) => {
-          const active = idx === sketchState.activeChainIndex;
+          const clampedIdx = Math.min(viewingChainIndex, Math.max(0, sketchState.chains.length - 1));
+          const active = idx === clampedIdx;
           return (
             <button
               key={chain.id}
               type="button"
-              onClick={() => dispatchSketchAction({ type: 'SELECT_REVEAL_CHAIN', index: idx })}
+              onClick={() => setViewingChainIndex(idx)}
               className={`btn-stamp px-3.5 py-1.5 text-sm flex items-center gap-1.5 ${
                 active
                   ? 'bg-[#2b5b6c] text-[#faf6ec]'
@@ -855,10 +896,14 @@ export const SketchGame: React.FC = () => {
         })}
       </div>
 
-      {/* Active Chain Timeline */}
-      {activeChain && (
+      {/* Active Chain Timeline (independent per viewer) */}
+      {(() => {
+        const viewedChain =
+          sketchState.chains[Math.min(viewingChainIndex, Math.max(0, sketchState.chains.length - 1))];
+        if (!viewedChain) return null;
+        return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {activeChain.entries.map((entry, idx) => {
+          {viewedChain.entries.map((entry, idx) => {
             const author = getPlayer(entry.authorId);
             if (entry.kind === 'prompt') {
               return (
@@ -875,7 +920,7 @@ export const SketchGame: React.FC = () => {
                     </h3>
                   </div>
                   <span className="font-mono text-xs text-[#5b564b]">
-                    Category: <strong className="uppercase">{activeChain.category.replace('_', ' ')}</strong>
+                    Category: <strong className="uppercase">{viewedChain.category.replace('_', ' ')}</strong>
                   </span>
                 </div>
               );
@@ -915,7 +960,8 @@ export const SketchGame: React.FC = () => {
             );
           })}
         </div>
-      )}
+        );
+      })()}
 
       {/* Final Standings */}
       {standings.some((s) => s.score > 0) && (

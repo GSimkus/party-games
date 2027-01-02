@@ -16,6 +16,8 @@ import {
   Settings,
   Sparkles,
   Tv,
+  UserX,
+  WifiOff,
   X
 } from 'lucide-react';
 import {
@@ -73,6 +75,7 @@ interface GameSetupPanelProps {
   onSetPlayerTeam: (playerId: string, team: TeamId) => void;
   onUpdateLocalPlayer: (patch: Partial<Player>) => void;
   onPassHostTo: (playerId: string) => void;
+  onKickPlayer: (playerId: string) => void;
   onOpenBotSettings: () => void;
   onOpenAddGeminiBot: () => void;
   onStartGame: () => void;
@@ -97,6 +100,7 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
   onSetPlayerTeam,
   onUpdateLocalPlayer,
   onPassHostTo,
+  onKickPlayer,
   onOpenBotSettings,
   onOpenAddGeminiBot,
   onStartGame
@@ -480,11 +484,14 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
             {rosterPlayers.map((p) => {
               const isMe = p.id === localPlayer?.id;
+              const isOffline = !p.isBot && !p.connected;
               return (
                 <div
                   key={p.id}
                   className={`p-2.5 rounded-md border-2 flex items-center justify-between gap-2 ${
-                    isMe
+                    isOffline
+                      ? 'bg-[#ede5d4]/80 text-[#5b564b] border-dashed border-[#9b927f] opacity-80'
+                      : isMe
                       ? 'bg-[#fff9ec] text-[#1f2022] border-[#1f2022] shadow-[2px_2px_0_#d9a441]'
                       : p.isBot
                       ? 'bg-[#faf6ec] text-[#1f2022] border-dashed border-[#6e6759]'
@@ -535,6 +542,12 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[10px] font-semibold">
+                        {isOffline && (
+                          <span className="stamp-badge text-[9px] bg-[#fceae7] text-[#8d2416] border border-[#c83e2b] px-1.5 py-0.5 inline-flex items-center gap-0.5">
+                            <WifiOff className="w-2.5 h-2.5" />
+                            Offline
+                          </span>
+                        )}
                         {p.isHost && (
                           <span className="inline-flex items-center gap-0.5 text-[#9c6b14]">
                             <Crown className="w-3 h-3" /> Host
@@ -640,6 +653,18 @@ export const GameSetupPanel: React.FC<GameSetupPanelProps> = ({
                         title={`Pass host role to ${p.name}`}
                       >
                         <Crown className="w-3 h-3" />
+                      </button>
+                    )}
+
+                    {canControlLobby && !isMe && !p.isBot && !p.isHost && (
+                      <button
+                        type="button"
+                        onClick={() => onKickPlayer(p.id)}
+                        className="p-1 rounded border-[1.5px] border-transparent hover:border-[#c83e2b] text-[#c83e2b] hover:bg-[#fceae7] transition"
+                        title={`Remove ${p.name} from room`}
+                        aria-label={`Kick ${p.name}`}
+                      >
+                        <UserX className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>

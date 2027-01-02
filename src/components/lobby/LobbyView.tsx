@@ -57,6 +57,8 @@ export const LobbyView: React.FC = () => {
     setPlayerTeam,
     setBotPersonality,
     passHostTo,
+    kickPlayer,
+    retryReconnect,
     createRoom,
     joinRoom,
     disconnect,
@@ -351,6 +353,23 @@ export const LobbyView: React.FC = () => {
           </div>
         </header>
 
+        {/* Non-blocking reconnect banner when a client is recovering from a blip / app switch */}
+        {!isHost && status !== 'connected' && (
+          <div className="card-print bg-[#fff3cd] border-[#d9a441] text-[#6b4e00] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap font-mono text-xs">
+            <span className="inline-flex items-center gap-2 font-bold">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>{statusMessage || 'Reconnecting to room host...'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={retryReconnect}
+              className="btn-stamp bg-[#faf6ec] text-[#1f2022] px-3 py-1 text-[11px] font-bold"
+            >
+              Retry Now
+            </button>
+          </div>
+        )}
+
         {/* In-Lobby Player Customization & Ready Up Bar */}
         {localPlayer && localPlayer.role === 'player' && (
           <section className="card-print-lg bg-[#faf6ec] p-4 md:p-5 flex flex-col gap-3">
@@ -489,6 +508,7 @@ export const LobbyView: React.FC = () => {
             onSetPlayerTeam={setPlayerTeam}
             onUpdateLocalPlayer={updateLocalPlayer}
             onPassHostTo={passHostTo}
+            onKickPlayer={kickPlayer}
             onOpenBotSettings={() => setShowBotModal(true)}
             onOpenAddGeminiBot={() => setShowAddBotModal(true)}
             onStartGame={() => {

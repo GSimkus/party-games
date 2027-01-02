@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } f
 import { Eraser, PaintBucket, Pen, Pentagon, Trash2, Undo2 } from 'lucide-react';
 import { SketchStroke } from '../../types/sketch';
 import { floodFillCanvas } from './floodFill';
+import { TrackedPointer, upsertActivePointer } from './pointerTracker';
 import { audio } from '../../utils/audioService';
 
 export const SKETCH_PAPER_BG = '#fffdf8';
@@ -193,7 +194,8 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const activeStrokeRef = useRef<SketchStroke | null>(null);
     const isDrawingRef = useRef<boolean>(false);
-    const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const activePointersRef = useRef<Map<number, TrackedPointer>>(new Map());
+    const [isPinching, setIsPinching] = useState<boolean>(false);
     const pinchRef = useRef<{
       startDist: number;
       startScale: number;
@@ -229,7 +231,21 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       };
     };
 
-    const resetZoom = () => setView({ scale: 1, ox: 0, oy: 0 });
+    const resetInteraction = () => {
+      activePointersRef.current.clear();
+      pinchRef.current = null;
+      setIsPinching(false);
+      if (isDrawingRef.current) {
+        isDrawingRef.current = false;
+        activeStrokeRef.current = null;
+        redraw();
+      }
+    };
+
+    const resetZoom = () => {
+      resetInteraction();
+      setView({ scale: 1, ox: 0, oy: 0 });
+    };
 
     const activeBg = getActiveBgColor(strokes);
     // Stable fingerprint so P2P ROOM_UPDATE cloning identical strokes doesn't restart replay
@@ -347,6 +363,43 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       return () => vp.removeEventListener('wheel', onWheel);
     }, [readOnly]);
 
+    // Global cleanup prevents zombie pointers when mobile OS gestures / app-switches swallow pointerup
+    useEffect(() => {
+      if (readOnly) return;
+      const handleGlobalPointerEnd = (e: PointerEvent) => {
+        if (!activePointersRef.current.has(e.pointerId)) return;
+        activePointersRef.current.delete(e.pointerId);
+        if (activePointersRef.current.size < 2) {
+          pinchRef.current = null;
+          setIsPinching(false);
+        }
+      };
+      const handleWindowReset = () => {
+        activePointersRef.current.clear();
+        pinchRef.current = null;
+        setIsPinching(false);
+        if (isDrawingRef.current) {
+          isDrawingRef.current = false;
+          activeStrokeRef.current = null;
+        }
+      };
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'hidden') {
+          handleWindowReset();
+        }
+      };
+      window.addEventListener('pointerup', handleGlobalPointerEnd);
+      window.addEventListener('pointercancel', handleGlobalPointerEnd);
+      window.addEventListener('blur', handleWindowReset);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      return () => {
+        window.removeEventListener('pointerup', handleGlobalPointerEnd);
+        window.removeEventListener('pointercancel', handleGlobalPointerEnd);
+        window.removeEventListener('blur', handleWindowReset);
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      };
+    }, [readOnly]);
+
     const getNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] | null => {
       const canvas = canvasRef.current;
       if (!canvas) return null;
@@ -360,10 +413,22 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (readOnly || !onChange) return;
       e.preventDefault();
-      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = Date.now();
+      const activeCount = upsertActivePointer(
+        activePointersRef.current,
+        {
+          pointerId: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          pointerType: e.pointerType,
+          isPrimary: e.isPrimary,
+          buttons: e.buttons
+        },
+        now
+      );
 
       // Two fingers: switch cleanly into pinch-zoom + pan and cancel any accidental stroke
-      if (activePointersRef.current.size === 2) {
+      if (activeCount === 2) {
         if (isDrawingRef.current) {
           isDrawingRef.current = false;
           activeStrokeRef.current = null;
@@ -382,15 +447,16 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
           startOx: viewRef.current.ox,
           startOy: viewRef.current.oy
         };
+        setIsPinching(true);
         return;
       }
-
-      if (activePointersRef.current.size > 2) return;
 
       const pt = getNormalizedPoint(e);
       if (!pt) return;
 
       if (tool === 'fill') {
+        // Fill is an instant tap — release from pointer map immediately so it can never leak a zombie pointer
+        activePointersRef.current.delete(e.pointerId);
         audio.playBucketSplat();
         const fillAction: SketchStroke = {
           kind: 'fill',
@@ -403,7 +469,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         return;
       }
 
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unsupported or already lost
+      }
       isDrawingRef.current = true;
       const stroke: SketchStroke =
         tool === 'fill_poly'
@@ -427,7 +497,12 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (readOnly) return;
       if (activePointersRef.current.has(e.pointerId)) {
-        activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        activePointersRef.current.set(e.pointerId, {
+          x: e.clientX,
+          y: e.clientY,
+          pointerType: e.pointerType,
+          lastSeen: Date.now()
+        });
       }
 
       if (activePointersRef.current.size === 2 && pinchRef.current) {
@@ -469,6 +544,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       }
       if (activePointersRef.current.size < 2) {
         pinchRef.current = null;
+        setIsPinching(false);
       }
       if (!isDrawingRef.current || !activeStrokeRef.current) return;
       isDrawingRef.current = false;
@@ -516,6 +592,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
             onPointerMove={handlePointerMove}
             onPointerUp={finishStroke}
             onPointerCancel={finishStroke}
+            onLostPointerCapture={finishStroke}
             className={`w-full h-full block touch-none ${
               readOnly
                 ? 'cursor-default'
@@ -532,14 +609,14 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
               transformOrigin: '0 0'
             }}
           />
-          {!readOnly && view.scale > 1.01 && (
+          {!readOnly && (view.scale > 1.01 || isPinching) && (
             <button
               type="button"
               onClick={resetZoom}
               className="absolute top-2 right-2 btn-stamp bg-[#faf6ec] text-[#1f2022] px-2.5 py-1 text-[11px] font-mono font-bold z-10"
-              title="Reset zoom to 1x"
+              title="Reset zoom and touch state to 1x"
             >
-              {view.scale.toFixed(1)}&times; Reset
+              {view.scale > 1.01 ? `${view.scale.toFixed(1)}× Reset` : 'Reset Touch'}
             </button>
           )}
         </div>

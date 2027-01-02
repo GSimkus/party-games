@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Gamepad2, Gauge, LogOut, MessageSquareQuote, Music, Pencil, QrCode, Radio, Volume2, VolumeX } from 'lucide-react';
+import { Check, Gamepad2, Gauge, Loader2, LogOut, MessageSquareQuote, Music, Pencil, QrCode, Radio, UserX, Volume2, VolumeX } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { RadialDial } from '../../games/spectrum/RadialDial';
 import { CipherBoard } from '../../games/cipher/CipherBoard';
@@ -50,6 +50,10 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
     setPlayerTeam,
     setBotPersonality,
     passHostTo,
+    kickPlayer,
+    retryReconnect,
+    status,
+    statusMessage,
     updateLocalPlayer,
     updateSettings,
     startActiveGame,
@@ -65,6 +69,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   const [showBotModal, setShowBotModal] = useState<boolean>(false);
   const [showAddBotModal, setShowAddBotModal] = useState<boolean>(false);
   const [showQrExpanded, setShowQrExpanded] = useState<boolean>(false);
+  const [tvChainIndex, setTvChainIndex] = useState<number>(0);
   const [localBotState, setLocalBotState] = useState<LocalBotState>(() => localBotService.getState());
   const lobbyStage: 'pick' | 'setup' = roomSettings.lobbyStage || 'pick';
   const [sfxOn, setSfxOn] = useState<boolean>(() => audio.isEnabled());
@@ -74,6 +79,12 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
   useEffect(() => {
     return localBotService.subscribe(setLocalBotState);
   }, []);
+
+  useEffect(() => {
+    if (sketchState?.phase === 'CHAIN_REVEAL') {
+      setTvChainIndex(0);
+    }
+  }, [sketchState?.phase, sketchState?.roundNumber]);
 
   const musicScene: MusicScene = spectrumState
     ? 'spectrum'
@@ -233,6 +244,23 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
           </div>
         </header>
 
+        {/* Reconnect banner if Display is a non-host client recovering from a blip */}
+        {!isHost && status !== 'connected' && (
+          <div className="max-w-6xl w-full mx-auto mt-3 card-print bg-[#fff3cd] border-[#d9a441] text-[#6b4e00] px-4 py-2 flex items-center justify-between gap-3 font-mono text-xs">
+            <span className="inline-flex items-center gap-2 font-bold">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>{statusMessage || 'Reconnecting display to room host...'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={retryReconnect}
+              className="btn-stamp bg-[#faf6ec] text-[#1f2022] px-3 py-1 text-[11px] font-bold"
+            >
+              Retry Now
+            </button>
+          </div>
+        )}
+
         <main className="flex-1 flex flex-col gap-6 max-w-6xl w-full mx-auto my-6">
           {lobbyStage === 'pick' ? (
             <>
@@ -259,19 +287,45 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
                   </div>
                 </div>
 
-                {/* Live Joined Roster Strip */}
+                {/* Live Joined Roster Strip (includes offline players so host can kick ghosts) */}
                 <div className="flex flex-wrap justify-center md:justify-end gap-2 max-w-sm">
-                  {activePlayers.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 border-[#1f2022] bg-[#ede5d4] text-[#1f2022] font-mono text-xs font-bold"
-                    >
-                      <span>{p.avatar}</span>
-                      <span className="truncate max-w-[120px]">{p.name}</span>
-                      {(p.isBot || p.ready) && <Check className="w-3.5 h-3.5 text-[#2e6f56]" strokeWidth={3} />}
-                    </div>
-                  ))}
-                  {activePlayers.length === 0 && (
+                  {players
+                    .filter((p) => p.role === 'player' || p.isBot)
+                    .map((p) => {
+                      const isOffline = !p.isBot && !p.connected;
+                      const canKick =
+                        (isHost || canControlLobby) && !p.isBot && !p.isHost && p.id !== localPlayer?.id;
+                      return (
+                        <div
+                          key={p.id}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 font-mono text-xs font-bold ${
+                            isOffline
+                              ? 'border-dashed border-[#9b927f] bg-[#ede5d4]/70 text-[#5b564b] opacity-80'
+                              : 'border-[#1f2022] bg-[#ede5d4] text-[#1f2022]'
+                          }`}
+                        >
+                          <span>{p.avatar}</span>
+                          <span className="truncate max-w-[120px]">{p.name}</span>
+                          {isOffline ? (
+                            <span className="text-[9px] uppercase text-[#8d2416]">(Offline)</span>
+                          ) : (
+                            (p.isBot || p.ready) && <Check className="w-3.5 h-3.5 text-[#2e6f56]" strokeWidth={3} />
+                          )}
+                          {canKick && (
+                            <button
+                              type="button"
+                              onClick={() => kickPlayer(p.id)}
+                              className="ml-0.5 text-[#c83e2b] hover:bg-[#fceae7] rounded-full p-0.5"
+                              title={`Remove ${p.name} from room`}
+                              aria-label={`Kick ${p.name}`}
+                            >
+                              <UserX className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  {players.filter((p) => p.role === 'player' || p.isBot).length === 0 && (
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#6c4d82] border border-dashed border-[#6c4d82]/50 px-3 py-1.5 rounded-full">
                       No players yet
                     </span>
@@ -306,6 +360,7 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               onSetPlayerTeam={setPlayerTeam}
               onUpdateLocalPlayer={updateLocalPlayer}
               onPassHostTo={passHostTo}
+              onKickPlayer={kickPlayer}
               onOpenBotSettings={() => setShowBotModal(true)}
               onOpenAddGeminiBot={() => setShowAddBotModal(true)}
               onStartGame={() => {
@@ -682,15 +737,39 @@ export const TvDisplayStage: React.FC<TvDisplayStageProps> = ({ cipherTheme = 'm
               ) : (
                 <div className="w-full max-w-2xl flex flex-col gap-3">
                   <div className="card-print bg-[#faf6ec] px-4 py-2 text-center font-mono text-xs font-bold uppercase tracking-wider text-[#1f2022]">
-                    {sketchState.phase === 'FINALE_BLUFF' && 'Write Your Best Bluff'}
+                    {sketchState.phase === 'FINALE_BLUFF' && 'Make Your Best Guess'}
                     {sketchState.phase === 'FINALE_VOTE' && 'Vote For The Original Prompt'}
                     {sketchState.phase === 'FINALE_REVEAL' && 'The Truth Revealed!'}
                     {sketchState.phase === 'CHAIN_REVEAL' &&
-                      `Chain #${sketchState.activeChainIndex + 1} Complete`}
+                      `Chain #${Math.min(tvChainIndex, sketchState.chains.length - 1) + 1} Complete`}
                   </div>
+                  {sketchState.phase === 'CHAIN_REVEAL' && sketchState.chains.length > 1 && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {sketchState.chains.map((chain, idx) => (
+                        <button
+                          key={chain.id}
+                          type="button"
+                          onClick={() => setTvChainIndex(idx)}
+                          className={`btn-stamp px-3 py-1 text-xs font-mono ${
+                            idx === Math.min(tvChainIndex, sketchState.chains.length - 1)
+                              ? 'bg-[#2b5b6c] text-[#faf6ec]'
+                              : 'bg-[#ede5d4] text-[#1f2022]'
+                          }`}
+                        >
+                          Chain #{idx + 1}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <SketchCanvas
                     strokes={
-                      getLastDrawingEntry(sketchState.chains[sketchState.activeChainIndex])?.strokes || []
+                      getLastDrawingEntry(
+                        sketchState.chains[
+                          sketchState.phase === 'CHAIN_REVEAL'
+                            ? Math.min(tvChainIndex, sketchState.chains.length - 1)
+                            : sketchState.activeChainIndex
+                        ]
+                      )?.strokes || []
                     }
                     readOnly
                     replay

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useNetwork } from '../../network/NetworkContext';
 import { CipherBoard } from './CipherBoard';
+import { ChaosFillButton } from '../../components/common/ChaosFillButton';
 import { getActiveDesignatedGuesserId, getEligibleVoters, getUnusedSlot } from './cipherLogic';
 import { canPlayerAccessThread, makeChatThreadKey } from './cipherChat';
 import { audio } from '../../utils/audioService';
@@ -827,14 +828,12 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                       {Math.max(1, eligibleVoters.length)}). Waiting for teammates...
                     </span>
                     {canControlLobby && (
-                      <button
-                        type="button"
-                        onClick={handleChaosFillWaiting}
-                        className="btn-stamp px-3 py-1.5 bg-[#fceae7] text-[#8d2416] text-[11px] inline-flex items-center gap-1.5"
-                      >
-                        <Dices className="w-3.5 h-3.5" />
-                        <span>Chaos-fill waiting</span>
-                      </button>
+                      <ChaosFillButton
+                        offlineCount={0}
+                        onlineCount={Math.max(1, eligibleVoters.length - Object.keys(currentVotes).length)}
+                        phaseKey={`cipher-vote-${roundNumber}-${phase}`}
+                        onFillAll={handleChaosFillWaiting}
+                      />
                     )}
                   </div>
                 )}
@@ -895,14 +894,13 @@ export const CipherGame: React.FC<CipherGameProps> = ({
                   </div>
                 )}
                 {canControlLobby && (
-                  <button
-                    type="button"
-                    onClick={handleChaosFillWaiting}
-                    className="btn-stamp mt-4 px-4 py-2 bg-[#fceae7] text-[#8d2416] text-xs inline-flex items-center gap-1.5"
-                  >
-                    <Dices className="w-3.5 h-3.5" />
-                    <span>Chaos-fill waiting</span>
-                  </button>
+                  <ChaosFillButton
+                    offlineCount={players.filter((p) => !p.isBot && p.role === 'player' && !p.connected).length}
+                    onlineCount={1}
+                    phaseKey={`cipher-wait-${roundNumber}-${phase}`}
+                    onFillAll={handleChaosFillWaiting}
+                    className="mt-4"
+                  />
                 )}
               </div>
             )}

@@ -4,6 +4,7 @@ import { ArrowRight, Check, Dices, RotateCcw, Sparkles, Trophy, X } from 'lucide
 import { useNetwork } from '../../network/NetworkContext';
 import { pickChaosCancelOutHint } from './cancelOutLogic';
 import { audio } from '../../utils/audioService';
+import { ChaosFillButton } from '../../components/common/ChaosFillButton';
 
 export const CancelOutGame: React.FC = () => {
   const {
@@ -101,10 +102,12 @@ export const CancelOutGame: React.FC = () => {
     dispatchCancelOutAction({ type: 'SUBMIT_HINT', playerId: myId, hint: h });
   };
 
-  const handleChaosFillWaiting = () => {
+  const handleChaosFillWaiting = (offlineOnly = false) => {
     if (phase === 'HINTING') {
       for (const id of hintGivers) {
         if (submittedHints[id] === undefined) {
+          const p = players.find((pl) => pl.id === id);
+          if (offlineOnly && p && (p.isBot || p.connected)) continue;
           dispatchCancelOutAction({
             type: 'SUBMIT_HINT',
             playerId: id,
@@ -113,6 +116,8 @@ export const CancelOutGame: React.FC = () => {
         }
       }
     } else if (phase === 'GUESSING') {
+      const guesser = players.find((pl) => pl.id === currentGuesserId);
+      if (offlineOnly && guesser && (guesser.isBot || guesser.connected)) return;
       dispatchCancelOutAction({
         type: 'SUBMIT_GUESS',
         playerId: currentGuesserId,
@@ -271,16 +276,23 @@ export const CancelOutGame: React.FC = () => {
                   </span>
                 )}
 
-                {canControlLobby && (
-                  <button
-                    type="button"
-                    onClick={handleChaosFillWaiting}
-                    className="btn-stamp px-3 py-1.5 bg-[#fef3c7] text-[#1f2022] text-[11px] inline-flex items-center gap-1.5"
-                  >
-                    <Dices className="w-3.5 h-3.5" />
-                    <span>Auto-fill waiting hints</span>
-                  </button>
-                )}
+                {canControlLobby && (() => {
+                  const waitingHintIds = hintGivers.filter((id) => submittedHints[id] === undefined);
+                  const offlineHintCount = waitingHintIds.filter((id) => {
+                    const p = players.find((pl) => pl.id === id);
+                    return !p || (!p.isBot && !p.connected);
+                  }).length;
+                  const onlineHintCount = Math.max(0, waitingHintIds.length - offlineHintCount);
+                  return (
+                    <ChaosFillButton
+                      offlineCount={offlineHintCount}
+                      onlineCount={onlineHintCount}
+                      phaseKey={`co-hint-${roundNumber}`}
+                      onFillOffline={() => handleChaosFillWaiting(true)}
+                      onFillAll={() => handleChaosFillWaiting(false)}
+                    />
+                  );
+                })()}
               </div>
             )}
 
@@ -368,16 +380,19 @@ export const CancelOutGame: React.FC = () => {
                     <span className="font-mono text-xs uppercase opacity-80">
                       Waiting for {guesserName} to guess...
                     </span>
-                    {canControlLobby && (
-                      <button
-                        type="button"
-                        onClick={handleChaosFillWaiting}
-                        className="btn-stamp px-3 py-1.5 bg-[#fef3c7] text-[#1f2022] text-[11px] inline-flex items-center gap-1.5"
-                      >
-                        <Dices className="w-3.5 h-3.5" />
-                        <span>Auto-guess</span>
-                      </button>
-                    )}
+                    {canControlLobby && (() => {
+                      const guesser = players.find((pl) => pl.id === currentGuesserId);
+                      const isOffline = !guesser || (!guesser.isBot && !guesser.connected);
+                      return (
+                        <ChaosFillButton
+                          offlineCount={isOffline ? 1 : 0}
+                          onlineCount={isOffline ? 0 : 1}
+                          phaseKey={`co-guess-${roundNumber}`}
+                          onFillOffline={() => handleChaosFillWaiting(true)}
+                          onFillAll={() => handleChaosFillWaiting(false)}
+                        />
+                      );
+                    })()}
                   </div>
                 )}
 
