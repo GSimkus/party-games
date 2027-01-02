@@ -167,6 +167,11 @@ describe('Procedrawal v1 Parity Contract', () => {
     expect(record.canvas_aspect).toBe('1:1');
     expect(record.bg).toBe('#fffdf8');
     expect(record.flags).toEqual({ has_eraser: true, has_flood_fill: true });
+    expect(record.meta).toEqual({
+      source: 'human_play',
+      complexity: 'single',
+      detail_intent: 'standard'
+    });
     expect(record.eval_signals?.guess_correct).toBe(true);
     expect(record.eval_signals?.truth_votes).toBe(3);
     expect(record.eval_signals?.total_votes).toBe(4);

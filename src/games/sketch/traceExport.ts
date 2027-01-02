@@ -27,6 +27,12 @@ export interface HumanTraceEvalSignals {
   total_votes?: number;
 }
 
+export interface HumanTraceMeta {
+  source: 'human_play';
+  complexity: 'single' | 'combo' | 'scene' | 'zany';
+  detail_intent: 'standard';
+}
+
 export interface HumanTraceRecord {
   schema_version: '1.0';
   palette_version: 'v1-16color';
@@ -44,6 +50,7 @@ export interface HumanTraceRecord {
     has_eraser: boolean;
     has_flood_fill: boolean;
   };
+  meta?: HumanTraceMeta;
   eval_signals?: HumanTraceEvalSignals;
 }
 
@@ -126,6 +133,13 @@ export function buildHumanTraceRecord(params: {
     })
     .filter((g): g is string | PlayerGuessEntry => g !== null);
 
+  const complexityMap: Record<PromptBucket, HumanTraceMeta['complexity']> = {
+    single_noun: 'single',
+    two_object_combo: 'combo',
+    action_scene: 'scene',
+    zany_abstract: 'zany'
+  };
+
   return {
     schema_version: TRACE_SCHEMA_VERSION,
     palette_version: TRACE_PALETTE_VERSION,
@@ -142,6 +156,11 @@ export function buildHumanTraceRecord(params: {
     flags: {
       has_eraser: hasEraser,
       has_flood_fill: hasFloodFill
+    },
+    meta: {
+      source: 'human_play',
+      complexity: complexityMap[meta.bucket],
+      detail_intent: 'standard'
     },
     eval_signals: {
       stroke_count: strokeCount,

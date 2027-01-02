@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } from 'react';
-import { Eraser, PaintBucket, Pen, Trash2, Undo2 } from 'lucide-react';
+import { Eraser, PaintBucket, Pen, Pentagon, Trash2, Undo2 } from 'lucide-react';
 import { SketchStroke } from '../../types/sketch';
 import { floodFillCanvas } from './floodFill';
 import { audio } from '../../utils/audioService';
@@ -31,7 +31,7 @@ export const SKETCH_BRUSH_SIZES = [
   { width: 0.03, label: 'Bold', dot: 16 }
 ];
 
-type SketchTool = 'pen' | 'fill' | 'eraser';
+type SketchTool = 'pen' | 'fill_poly' | 'fill' | 'eraser';
 
 export interface SketchCanvasHandle {
   exportWebP: (maxDim?: number, quality?: number) => string;
@@ -267,8 +267,28 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       if (!ctx) return;
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const list = extra ? [...strokes, extra] : strokes;
+      const isLiveLassoPreview = !!extra && extra.kind === 'fill_poly';
+      const list = extra && !isLiveLassoPreview ? [...strokes, extra] : strokes;
       renderStrokes(ctx, rect.width, rect.height, targetW, targetH, list, maxSteps);
+
+      if (isLiveLassoPreview && extra.pts.length >= 2) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(extra.pts[0][0] * rect.width, extra.pts[0][1] * rect.height);
+        for (let i = 1; i < extra.pts.length; i++) {
+          ctx.lineTo(extra.pts[i][0] * rect.width, extra.pts[i][1] * rect.height);
+        }
+        ctx.closePath();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = extra.color;
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = extra.color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
     };
 
@@ -385,13 +405,21 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
 
       e.currentTarget.setPointerCapture(e.pointerId);
       isDrawingRef.current = true;
-      const stroke: SketchStroke = {
-        kind: 'stroke',
-        color: tool === 'eraser' ? activeBg : color,
-        width: brushWidth,
-        pts: [pt],
-        ...(tool === 'eraser' ? { isEraser: true } : {})
-      };
+      const stroke: SketchStroke =
+        tool === 'fill_poly'
+          ? {
+              kind: 'fill_poly',
+              color,
+              width: 0,
+              pts: [pt]
+            }
+          : {
+              kind: 'stroke',
+              color: tool === 'eraser' ? activeBg : color,
+              width: brushWidth,
+              pts: [pt],
+              ...(tool === 'eraser' ? { isEraser: true } : {})
+            };
       activeStrokeRef.current = stroke;
       redraw(stroke);
     };
@@ -453,6 +481,10 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         if (endPt && (endPt[0] !== last[0] || endPt[1] !== last[1])) {
           finished.pts.push(endPt);
         }
+      }
+      if (finished.kind === 'fill_poly' && finished.pts.length < 3) {
+        redraw();
+        return;
       }
       if (onChange) {
         onChange([...strokes, finished]);
@@ -582,6 +614,20 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
                 >
                   <Pen className="w-3.5 h-3.5" />
                   <span>Pen</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTool('fill_poly')}
+                  className={`px-2 py-1.5 rounded border-2 font-mono text-[11px] font-bold flex items-center gap-1 transition ${
+                    tool === 'fill_poly'
+                      ? 'bg-[#2e6f56] text-[#faf6ec] border-[#1f2022]'
+                      : 'bg-[#ede5d4] text-[#4e4a41] border-[#b8ae99] hover:border-[#1f2022]'
+                  }`}
+                  title="Freehand lasso shape fill (drag around a shape to fill it)"
+                >
+                  <Pentagon className="w-3.5 h-3.5" />
+                  <span>Lasso</span>
                 </button>
 
                 <button

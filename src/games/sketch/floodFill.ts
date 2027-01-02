@@ -171,7 +171,7 @@ export function floodFillCanvas(
         // Only blend if this pixel is closer to the filled target than to any other palette ink
         if (dTarget < dNearestInk) {
           const weight = dNearestInk / (dTarget + dNearestInk);
-          borderToBlend.push({ idx, weight: Math.min(1, Math.max(0.35, weight)) });
+          borderToBlend.push({ idx, weight: Math.min(1, Math.max(0.55, weight)) });
         }
       } else if (dTarget <= tolerance * 3) {
         borderToBlend.push({ idx, weight: 0.75 });
